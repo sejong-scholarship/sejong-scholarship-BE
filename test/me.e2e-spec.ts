@@ -10,7 +10,7 @@ import {
 const profile = () => ({
   enrollment_status: 'enrolled',
   grade_level: 3,
-  departments: ['CSE'],
+  departments: ['computer_science'],
   terms: [
     {
       year: 2026,
@@ -119,6 +119,18 @@ describe('Me (e2e)', () => {
         .send({ ...profile(), grade_level: 99 })
         .expect(400);
       expect(res.body.code).toBe('VALIDATION_FAILED');
+    });
+
+    it('같은 정규학기 중복 행 · 등록되지 않은 학과 코드는 400 VALIDATION_FAILED', async () => {
+      const { accessToken } = await registerAndLogin(ctx, 'dup@sju.ac.kr');
+      const base = profile();
+      const dup = { ...base, terms: [base.terms[0], { ...base.terms[0], gpa: 3.0 }] };
+      const noDept = { ...base, departments: ['no_such_department'] };
+      for (const body of [dup, noDept]) {
+        const res = await ctx.api().put('/me/profile').set(bearer(accessToken)).send(body).expect(400);
+        expect(res.body.code).toBe('VALIDATION_FAILED');
+      }
+      await ctx.api().get('/me/profile').set(bearer(accessToken)).expect(404);
     });
 
     it('남의 프로필은 볼 수도 덮어쓸 수도 없다 (ID는 토큰에서만)', async () => {

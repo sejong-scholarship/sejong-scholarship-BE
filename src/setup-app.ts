@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import type { Env } from './config/env.validation.js';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
@@ -27,6 +28,8 @@ export function configureApp(app: INestApplication): void {
       }
     ).set('trust proxy', hops);
   }
+  // 목록 판정처럼 큰 JSON 응답을 gzip 으로 줄인다 (1KB 이상, Accept-Encoding 협상)
+  app.use(compression());
   app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({

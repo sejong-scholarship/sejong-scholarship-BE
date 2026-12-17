@@ -4,7 +4,7 @@ import { validateProfile } from './profile-validator.js';
 const valid = () => ({
   enrollment_status: 'enrolled',
   grade_level: 3,
-  departments: ['CSE'],
+  departments: ['computer_science'],
   terms: [
     {
       year: 2026,
@@ -79,5 +79,24 @@ describe('validateProfile', () => {
     expect(codeOf(() => validateProfile({ ...valid(), special_status: [] }))).toBe(
       'SENSITIVE_FIELD_REJECTED',
     );
+  });
+
+  it('같은 (year, semester) 정규학기 행이 중복이면 VALIDATION_FAILED', () => {
+    const data = valid();
+    data.terms.push({ ...data.terms[0], gpa: 3.0 });
+    expect(codeOf(() => validateProfile(data))).toBe('VALIDATION_FAILED');
+  });
+
+  it('계절학기(regular=false)는 같은 학기 번호와 겹쳐도 통과', () => {
+    const data = valid();
+    data.terms.push({ ...data.terms[0], regular: false });
+    expect(() => validateProfile(data)).not.toThrow();
+  });
+
+  it('학과 코드가 data/departments.json 에 없으면 VALIDATION_FAILED', () => {
+    expect(codeOf(() => validateProfile({ ...valid(), departments: ['CSE'] }))).toBe('VALIDATION_FAILED');
+    expect(
+      codeOf(() => validateProfile({ ...valid(), departments: ['computer_science', 'nope'] })),
+    ).toBe('VALIDATION_FAILED');
   });
 });

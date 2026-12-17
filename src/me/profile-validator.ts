@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js';
 import { ApiException } from '../common/api-exception.js';
+import { loadDepartments } from '../matching/departments.js';
 
 // 브라우저에만 두는 항목의 키 (스키마 client_only 아래 값들). 어느 깊이에 있어도 서버로 받지 않는다.
 const SENSITIVE_KEYS = new Set([
@@ -23,6 +24,8 @@ function loadSchema(): Record<string, unknown> {
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validate = ajv.compile(loadSchema());
+
+const departments = loadDepartments();
 
 function findSensitiveKey(value: unknown): string | null {
   if (Array.isArray(value)) {
@@ -61,6 +64,24 @@ export function validateProfile(data: unknown): Record<string, unknown> {
       'VALIDATION_FAILED',
       (validate.errors ?? []).map(describe).join('; '),
     );
+  }
+  const { departments: codes, terms } = data as {
+    departments: string[];
+    terms: Array<{ year: number; semester: number; regular: boolean }>;
+  };
+  // 판정 엔진이 학과·학기를 안전하게 읽도록 저장 전에 거른다.
+  const unknownCode = codes.find((c) => !departments.has(c));
+  if (unknownCode !== undefined) {
+    throw new ApiException(400, 'VALIDATION_FAILED', `/departments 등록되지 않은 학과 코드: ${unknownCode}`);
+  }
+  const seen = new Set<string>();
+  for (const t of terms) {
+    if (!t.regular) continue;
+    const key = `${t.year}-${t.semester}`;
+    if (seen.has(key)) {
+      throw new ApiException(400, 'VALIDATION_FAILED', `/terms 같은 정규학기가 중복되었습니다: ${key}`);
+    }
+    seen.add(key);
   }
   return data as Record<string, unknown>;
 }

@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'RUN_IN_PROGRESS'
   | 'RUN_FINISHED'
   | 'CONFLICT'
+  | 'PROFILE_NOT_FOUND'
   | 'NO_RECORD'
   | 'EMAIL_DOMAIN_NOT_ALLOWED'
   | 'TOKEN_INVALID'

@@ -20,6 +20,8 @@
 - `schemas/profile.v1.schema.json`은 pipeline `schema/profile.v1.schema.json` 사본이다. 원본이 바뀌면 복사해 갱신하고 직접 고치지 않는다. 소득분위·특수자격(`client_only`)은 받지도 저장하지도 않는다.
 - e2e 테스트 PDF는 `test/pdf-fixture.ts`가 코드로 만든다. 새 에러 코드는 `src/common/api-exception.ts`와 docs `00-common.md`에 같이 추가한다.
 - 매칭·중복수혜 판정 로직은 순수 함수로 두고 pipeline 레포 `fixtures/judgment/*.json`을 테스트 입력으로 쓴다.
+- 판정 엔진은 `src/matching/`(순수 함수, Nest·Prisma import 금지). API 연결은 `src/judgments/`(JDG-1·2). 판정 사본(`test/fixtures/`, `data/departments.json`, `schemas/profile.v1.schema.json`)은 pipeline 원본이 바뀌면 다시 복사하고 `npm run fixtures:check -- <pipeline 경로>`로 확인한다 (직접 고치지 않는다). 중복수혜는 4주차 — 판정 케이스 중 `[duplicate: 4주차]` 표시 테스트는 지금은 조건 부분만 검증한다.
+- `Judgment.conditions[].criteria`는 계약(judgments.md)에 없는 추가 필드다 (client_side 조건의 기준값). 엔진·계약을 바꾸면 docs도 같이 갱신한다. JDG-1 목록은 경량 응답(`summarizeJudgment`), 상세(JDG-2)만 reason·evidence 전부. any_of는 FR이 멤버 행으로 재합성한다.
 - `@nestjs/observe`(외부 관측 서비스)는 쓰지 않는다. `nest` 생성기가 다시 넣으면 지운다.
 
 ## 명령
@@ -32,4 +34,5 @@
 | e2e | `npm run test:e2e` (테스트 DB) |
 | 린트 · 타입 | `npm run lint` · `npm run typecheck` |
 | 마이그레이션 적용 | `npm run db:deploy` |
+| 판정 입력 사본 검사 | `npm run fixtures:check -- <pipeline 경로>` |
 | API 스펙 | `npm run openapi:export` |
