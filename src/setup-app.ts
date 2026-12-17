@@ -1,3 +1,6 @@
+import { ConfigService } from '@nestjs/config';
+import cookieParser from 'cookie-parser';
+import type { Env } from './config/env.validation.js';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ADMIN_SECURITY } from './admin/admin-security.js';
 import { ADMIN_TOKEN_HEADER } from './admin/admin-token.guard.js';
@@ -6,6 +9,25 @@ import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swag
 
 // main.ts · e2e 테스트 · openapi 내보내기가 같은 설정을 쓰도록 한 곳에 둔다.
 export function configureApp(app: INestApplication): void {
+  // CORS는 프론트 출처 하나만, 쿠키(refresh) 허용
+  const origin = app.get(ConfigService<Env, true>).get('FR_ORIGIN', { infer: true });
+  app.enableCors({
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (e: Error | null, ok?: string | false) => void,
+    ) => callback(null, requestOrigin === origin ? origin : false),
+    credentials: true,
+  });
+  // 프록시 뒤에서만 X-Forwarded-For를 믿는다 (IP 기준 요청 제한). 개수로만 지정, true는 쓰지 않는다.
+  const hops = app.get(ConfigService<Env, true>).get('TRUST_PROXY_HOPS', { infer: true });
+  if (hops > 0) {
+    (
+      app.getHttpAdapter().getInstance() as {
+        set(name: string, value: unknown): void;
+      }
+    ).set('trust proxy', hops);
+  }
+  app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true, // DTO에 없는 필드는 제거
@@ -32,6 +54,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
       },
       ADMIN_SECURITY,
     )
+    .addBearerAuth()
     .build();
   return SwaggerModule.createDocument(app, config);
 }

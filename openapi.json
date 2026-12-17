@@ -32,6 +32,593 @@
         ]
       }
     },
+    "/auth/signup": {
+      "post": {
+        "operationId": "AuthController_signup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED · EMAIL_DOMAIN_NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "AUTH-1 가입 (이미 있는 이메일이어도 같은 응답)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/verify-email": {
+      "post": {
+        "operationId": "AuthController_verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "VALIDATION_FAILED · TOKEN_INVALID (없음·만료·사용됨 구분 안 함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "AUTH-2 메일 인증",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "operationId": "AuthController_resend",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendVerificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "AUTH-3 인증 메일 재발송 (항상 같은 응답)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "EMAIL_NOT_VERIFIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "AUTH-4 로그인 (refresh 쿠키 설정)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "REFRESH_INVALID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "AUTH-5 access 재발급 (refresh 쿠키 교체)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "AUTH-6 로그아웃 (refresh 폐기·쿠키 삭제)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "MeController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ME-1 내 계정",
+        "tags": [
+          "me"
+        ]
+      },
+      "delete": {
+        "operationId": "MeController_delete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteMeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED (사용자당 10분 10회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ME-4 탈퇴 (비밀번호 확인, 개인정보 즉시 삭제)",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/me/profile": {
+      "get": {
+        "operationId": "MeController_getProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDataDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "저장된 프로필 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ME-2 내 프로필 (client_only 제외)",
+        "tags": [
+          "me"
+        ]
+      },
+      "put": {
+        "operationId": "MeController_putProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileDataDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDataDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED · SENSITIVE_FIELD_REJECTED (client_only 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ME-3 프로필 저장 (전체 교체)",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/scholarships": {
+      "get": {
+        "operationId": "ScholarshipsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "internal",
+                "external_recommended",
+                "external_direct"
+              ]
+            }
+          },
+          {
+            "name": "applyRoute",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "school",
+                "institution",
+                "both"
+              ]
+            }
+          },
+          {
+            "name": "deadline",
+            "required": false,
+            "in": "query",
+            "description": "open: 마감이 지나지 않았거나 마감이 없는 공고",
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": [
+                "open",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "deadline: 마감 임박순 (마감 없는 공고는 뒤), recent: 게시일 최신순",
+            "schema": {
+              "default": "deadline",
+              "type": "string",
+              "enum": [
+                "deadline",
+                "recent"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScholarshipListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "SCH-1 게시된 장학 공고 목록",
+        "tags": [
+          "scholarships"
+        ]
+      }
+    },
+    "/scholarships/{id}": {
+      "get": {
+        "operationId": "ScholarshipsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "notices.id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScholarshipDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "게시되지 않았거나 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "SCH-2 공고 상세 (구조화 레코드 포함)",
+        "tags": [
+          "scholarships"
+        ]
+      }
+    },
     "/admin/session": {
       "get": {
         "operationId": "AdminSessionController_check",
@@ -138,7 +725,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "sejong_board"
+                "sejong_board",
+                "kosaf_api"
               ]
             }
           },
@@ -410,6 +998,292 @@
           "admin"
         ]
       }
+    },
+    "/admin/notices": {
+      "post": {
+        "operationId": "NoticesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNoticeFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED · FILE_REJECTED (PDF가 아님·크기·개수 초과)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADN-1 공고 수동 등록 (본문 + PDF 최대 3개)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "NoticesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "collected",
+                "structured",
+                "failed",
+                "published",
+                "hidden"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sejong_board",
+                "kosaf_api",
+                "manual"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "제목 검색 (부분 일치, 대소문자 무시)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADN-2 공고 목록 (최근 게시일순)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/notices/{id}": {
+      "get": {
+        "operationId": "NoticesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADN-3 공고 상세 + 구조화 버전 목록",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/notices/{id}/status": {
+      "patch": {
+        "operationId": "NoticesController_updateStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNoticeStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NO_RECORD — published인데 구조화 결과가 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADN-4 게시·숨김 상태 변경",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -427,6 +1301,11 @@
         "in": "header",
         "name": "x-admin-token",
         "description": "관리자 키 (ADR-007 임시)"
+      },
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
       }
     },
     "schemas": {
@@ -453,6 +1332,37 @@
           "db"
         ]
       },
+      "SignupDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "student@sju.ac.kr",
+            "description": "허용 도메인만 (ALLOWED_EMAIL_DOMAINS)"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "description": "10자 이상, 72바이트 이하, 이메일과 달라야 함"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "AcceptedDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "요청을 받았습니다. 메일함을 확인해 주세요"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
       "ErrorResponseDto": {
         "type": "object",
         "properties": {
@@ -474,6 +1384,338 @@
           "statusCode",
           "code",
           "message"
+        ]
+      },
+      "VerifyEmailDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "인증 링크의 token"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ResendVerificationDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "student@sju.ac.kr"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "student@sju.ac.kr"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "AccessTokenDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "access JWT (Authorization: Bearer)"
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 900,
+            "description": "유효 시간(초)"
+          }
+        },
+        "required": [
+          "accessToken",
+          "expiresIn"
+        ]
+      },
+      "MeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "example": "student@sju.ac.kr"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "createdAt"
+        ]
+      },
+      "ProfileDataDto": {
+        "type": "object",
+        "properties": {
+          "enrollment_status": {
+            "type": "string",
+            "enum": [
+              "enrolled",
+              "on_leave",
+              "graduating",
+              "exceeded_term"
+            ]
+          },
+          "grade_level": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "enrollment_status",
+          "grade_level",
+          "departments",
+          "terms",
+          "receipts"
+        ]
+      },
+      "DeleteMeDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "탈퇴 확인용 현재 비밀번호"
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
+      "ScholarshipSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "notices.id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string",
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external_recommended",
+              "external_direct"
+            ],
+            "nullable": true
+          },
+          "applyRoute": {
+            "type": "string",
+            "enum": [
+              "school",
+              "institution",
+              "both"
+            ],
+            "nullable": true
+          },
+          "deadline": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "가장 이른 마감 단계(is_deadline)의 end. 날짜만 있으면 그날 23:59:59 KST. 없으면 null"
+          },
+          "amountSummary": {
+            "type": "string",
+            "nullable": true,
+            "example": "300만원"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "organization",
+          "category",
+          "applyRoute",
+          "deadline",
+          "amountSummary",
+          "url",
+          "postedAt"
+        ]
+      },
+      "ScholarshipListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScholarshipSummaryDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ]
+      },
+      "ScholarshipAttachmentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "hwp",
+              "hwpx",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ]
+      },
+      "ScholarshipDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "notices.id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string",
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external_recommended",
+              "external_direct"
+            ],
+            "nullable": true
+          },
+          "applyRoute": {
+            "type": "string",
+            "enum": [
+              "school",
+              "institution",
+              "both"
+            ],
+            "nullable": true
+          },
+          "deadline": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "가장 이른 마감 단계(is_deadline)의 end. 날짜만 있으면 그날 23:59:59 KST. 없으면 null"
+          },
+          "amountSummary": {
+            "type": "string",
+            "nullable": true,
+            "example": "300만원"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "record": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "자격요건 스키마 v1 레코드 전체 (근거 포함)"
+          },
+          "bodyText": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScholarshipAttachmentDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "organization",
+          "category",
+          "applyRoute",
+          "deadline",
+          "amountSummary",
+          "url",
+          "postedAt",
+          "record",
+          "bodyText",
+          "attachments"
         ]
       },
       "CollectionOptionsDto": {
@@ -506,7 +1748,8 @@
           "source": {
             "type": "string",
             "enum": [
-              "sejong_board"
+              "sejong_board",
+              "kosaf_api"
             ],
             "example": "sejong_board"
           },
@@ -748,6 +1991,467 @@
         "required": [
           "enabled",
           "times"
+        ]
+      },
+      "CreateNoticeFormDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "organization": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "url": {
+            "type": "string",
+            "description": "원문 주소 (http/https)"
+          },
+          "bodyText": {
+            "type": "string",
+            "description": "공고 본문 텍스트"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "PDF 최대 3개, 각 20MB. 텍스트만 추출해 저장하고 원본은 저장하지 않는다"
+          }
+        },
+        "required": [
+          "title",
+          "bodyText"
+        ]
+      },
+      "NoticeAttachmentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "hwp",
+              "hwpx",
+              "other"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "추출한 텍스트"
+          },
+          "skipped_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ]
+      },
+      "NoticeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "sejong_board",
+              "kosaf_api",
+              "manual"
+            ]
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "noticeType": {
+            "type": "string",
+            "enum": [
+              "application",
+              "result",
+              "payment",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "collected",
+              "structured",
+              "failed",
+              "published",
+              "hidden"
+            ]
+          },
+          "statusReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "currentRecordId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bodyText": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeAttachmentDto"
+            }
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceId",
+          "url",
+          "title",
+          "organization",
+          "postedAt",
+          "noticeType",
+          "status",
+          "statusReason",
+          "needsReview",
+          "currentRecordId",
+          "updatedAt",
+          "bodyText",
+          "attachments",
+          "firstSeenAt",
+          "fetchedAt"
+        ]
+      },
+      "NoticeSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "sejong_board",
+              "kosaf_api",
+              "manual"
+            ]
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "noticeType": {
+            "type": "string",
+            "enum": [
+              "application",
+              "result",
+              "payment",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "collected",
+              "structured",
+              "failed",
+              "published",
+              "hidden"
+            ]
+          },
+          "statusReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "currentRecordId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceId",
+          "url",
+          "title",
+          "organization",
+          "postedAt",
+          "noticeType",
+          "status",
+          "statusReason",
+          "needsReview",
+          "currentRecordId",
+          "updatedAt"
+        ]
+      },
+      "NoticeListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeSummaryDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ]
+      },
+      "ScholarshipRecordVersionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number"
+          },
+          "record": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "structuredBy": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "admin"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "record",
+          "structuredBy",
+          "model",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "NoticeDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "sejong_board",
+              "kosaf_api",
+              "manual"
+            ]
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "noticeType": {
+            "type": "string",
+            "enum": [
+              "application",
+              "result",
+              "payment",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "collected",
+              "structured",
+              "failed",
+              "published",
+              "hidden"
+            ]
+          },
+          "statusReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "currentRecordId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bodyText": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeAttachmentDto"
+            }
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "records": {
+            "description": "구조화 버전 (최신 버전이 먼저)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScholarshipRecordVersionDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceId",
+          "url",
+          "title",
+          "organization",
+          "postedAt",
+          "noticeType",
+          "status",
+          "statusReason",
+          "needsReview",
+          "currentRecordId",
+          "updatedAt",
+          "bodyText",
+          "attachments",
+          "firstSeenAt",
+          "fetchedAt",
+          "records"
+        ]
+      },
+      "UpdateNoticeStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "published",
+              "hidden"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
         ]
       }
     }

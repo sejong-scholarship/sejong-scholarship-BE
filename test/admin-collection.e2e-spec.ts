@@ -343,9 +343,17 @@ describe('Admin collection (e2e)', () => {
   });
 
   describe('자동 실행 설정', () => {
-    it('GET 목록에 시드 sejong_board', async () => {
+    it('GET 목록에 시드 kosaf_api · sejong_board', async () => {
       const res = await get('/admin/collection-schedules').expect(200);
       expect(res.body).toEqual([
+        {
+          source: 'kosaf_api',
+          enabled: false,
+          times: ['06:00'],
+          options: {},
+          lastEnqueuedAt: null,
+          updatedAt: expect.any(String),
+        },
         {
           source: 'sejong_board',
           enabled: false,
@@ -370,7 +378,9 @@ describe('Admin collection (e2e)', () => {
         options: { maxPages: 2, onlyNew: false },
       });
       const list = await get('/admin/collection-schedules').expect(200);
-      expect(list.body[0].enabled).toBe(true);
+      expect(list.body.find((s: { source: string }) => s.source === 'sejong_board').enabled).toBe(
+        true,
+      );
     });
 
     it('PUT options 생략하면 기존 options 유지', async () => {

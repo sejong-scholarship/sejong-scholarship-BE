@@ -3,6 +3,31 @@ export interface Env {
   PORT: number;
   /** 관리자 API 키 (ADR-007 임시). 없거나 비면 /admin/* 전체 404. */
   ADMIN_TOKEN?: string;
+  /** access JWT 서명 키. 32자 이상 필수. */
+  JWT_SECRET: string;
+  /** 가입 허용 메일 도메인 (소문자, 정확히 일치). */
+  ALLOWED_EMAIL_DOMAINS: string[];
+  /** 프론트 주소. CORS 허용 출처이자 인증 메일 링크의 기준. */
+  FR_ORIGIN: string;
+  /** true면 메일 대신 링크를 서버 로그에 출력 (SMTP 구현은 배포 때). */
+  MAIL_MOCK: boolean;
+  /** refresh 쿠키에 Secure 속성을 붙일지 (HTTPS 배포 때 true). */
+  COOKIE_SECURE: boolean;
+  /** refresh 쿠키 Path. 브라우저가 보는 URL 기준: FR이 /api 프록시를 쓰면 /api/auth(기본), BE를 직접 호출하면 /auth. */
+  REFRESH_COOKIE_PATH: string;
+  /** 앞단 프록시(로드밸런서 등) 개수. 0이면 X-Forwarded-For를 믿지 않는다. `true`는 허용하지 않는다. */
+  TRUST_PROXY_HOPS: number;
+}
+
+export const DEFAULT_ALLOWED_EMAIL_DOMAINS = 'sju.ac.kr';
+export const DEFAULT_FR_ORIGIN = 'http://localhost:5173';
+const MIN_JWT_SECRET_LENGTH = 32;
+
+function parseBool(raw: unknown, name: string, fallback: boolean): boolean {
+  if (raw === undefined || raw === '') return fallback;
+  if (raw === true || raw === 'true') return true;
+  if (raw === false || raw === 'false') return false;
+  throw new Error(`${name}은 true 또는 false여야 합니다`);
 }
 
 // 앱 시작 시 환경변수를 검사한다. 값이 없거나 틀리면 바로 실패해 원인을 알 수 있게.
@@ -17,5 +42,74 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   }
   const adminToken =
     typeof raw.ADMIN_TOKEN === 'string' && raw.ADMIN_TOKEN !== '' ? raw.ADMIN_TOKEN : undefined;
-  return { DATABASE_URL: url, PORT: port, ADMIN_TOKEN: adminToken };
+
+  const jwtSecret = raw.JWT_SECRET;
+  if (typeof jwtSecret !== 'string' || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new Error(
+      `JWT_SECRET이 없거나 ${MIN_JWT_SECRET_LENGTH}자보다 짧습니다 (openssl rand -hex 32)`,
+    );
+  }
+
+  const domainsRaw =
+    typeof raw.ALLOWED_EMAIL_DOMAINS === 'string' && raw.ALLOWED_EMAIL_DOMAINS.trim() !== ''
+      ? raw.ALLOWED_EMAIL_DOMAINS
+      : DEFAULT_ALLOWED_EMAIL_DOMAINS;
+  const domains = domainsRaw
+    .split(',')
+    .map((d) => d.trim().toLowerCase())
+    .filter((d) => d !== '');
+  if (domains.length === 0 || domains.some((d) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))) {
+    throw new Error(`ALLOWED_EMAIL_DOMAINS 형식이 올바르지 않습니다: ${domainsRaw}`);
+  }
+
+  const frRaw =
+    typeof raw.FR_ORIGIN === 'string' && raw.FR_ORIGIN.trim() !== ''
+      ? raw.FR_ORIGIN.trim()
+      : DEFAULT_FR_ORIGIN;
+  let frOrigin: string;
+  try {
+    const u = new URL(frRaw);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('protocol');
+    frOrigin = u.origin; // 끝의 슬래시·경로 제거
+  } catch {
+    throw new Error(`FR_ORIGIN이 올바른 http(s) 주소가 아닙니다: ${frRaw}`);
+  }
+
+  const hopsRaw = raw.TRUST_PROXY_HOPS;
+  const hops = hopsRaw === undefined || hopsRaw === '' ? 0 : Number(hopsRaw);
+  if (!Number.isInteger(hops) || hops < 0 || hops > 10) {
+    throw new Error('TRUST_PROXY_HOPS는 0 이상의 정수(프록시 개수)여야 합니다 (true 불가)');
+  }
+
+  const pathRaw = raw.REFRESH_COOKIE_PATH;
+  const cookiePath = pathRaw === undefined || pathRaw === '' ? '/api/auth' : pathRaw;
+  if (typeof cookiePath !== 'string' || !cookiePath.startsWith('/') || /[;\s]/.test(cookiePath)) {
+    throw new Error('REFRESH_COOKIE_PATH는 /로 시작하는 경로여야 합니다 (예: /api/auth)');
+  }
+
+  const mailMock = parseBool(raw.MAIL_MOCK, 'MAIL_MOCK', true);
+  const cookieSecure = parseBool(raw.COOKIE_SECURE, 'COOKIE_SECURE', false);
+  if (raw.NODE_ENV === 'production') {
+    if (mailMock) {
+      throw new Error('운영(NODE_ENV=production)에서는 MAIL_MOCK=true로 시작할 수 없습니다');
+    }
+    if (frOrigin.startsWith('https://') && !cookieSecure) {
+      throw new Error(
+        '운영에서 FR_ORIGIN이 https면 COOKIE_SECURE=true여야 합니다 (refresh 쿠키 Secure)',
+      );
+    }
+  }
+
+  return {
+    DATABASE_URL: url,
+    PORT: port,
+    ADMIN_TOKEN: adminToken,
+    JWT_SECRET: jwtSecret,
+    ALLOWED_EMAIL_DOMAINS: domains,
+    FR_ORIGIN: frOrigin,
+    MAIL_MOCK: mailMock,
+    COOKIE_SECURE: cookieSecure,
+    TRUST_PROXY_HOPS: hops,
+    REFRESH_COOKIE_PATH: cookiePath,
+  };
 }
