@@ -1,4 +1,7 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import { ADMIN_SECURITY } from './admin/admin-security.js';
+import { ADMIN_TOKEN_HEADER } from './admin/admin-token.guard.js';
+import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 
 // main.ts · e2e 테스트 · openapi 내보내기가 같은 설정을 쓰도록 한 곳에 둔다.
@@ -10,6 +13,8 @@ export function configureApp(app: INestApplication): void {
       transform: true,
     }),
   );
+  // 모든 에러를 { statusCode, code, message } 형식으로 (docs tech/api/00-common.md)
+  app.useGlobalFilters(new HttpExceptionFilter());
   SwaggerModule.setup('docs', app, () => buildOpenApiDocument(app));
 }
 
@@ -18,6 +23,15 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     .setTitle('세종 장학 매칭 API')
     .setDescription('설계 문서: sejong-scholarship-docs/tech/api')
     .setVersion('0.1.0')
+    .addApiKey(
+      {
+        type: 'apiKey',
+        in: 'header',
+        name: ADMIN_TOKEN_HEADER,
+        description: '관리자 키 (ADR-007 임시)',
+      },
+      ADMIN_SECURITY,
+    )
     .build();
   return SwaggerModule.createDocument(app, config);
 }

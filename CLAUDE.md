@@ -10,7 +10,10 @@
 - 포트 4000. 로컬 DB: 개발 `sejong_scholarship_dev`, 테스트 `sejong_scholarship_test`. 에이전트가 따로 띄울 때는 다른 포트.
 - 테스트·e2e는 테스트 DB로: `DATABASE_URL=postgresql://<user>@localhost:5432/sejong_scholarship_test npm run test:e2e`.
 - 마이그레이션 생성: `prisma migrate dev --create-only`를 **임시 DB**(`createdb sejong_scholarship_<작업명>_test`)에 대고 만들고, 확인 후 그 DB를 지운다. 개발 DB에는 `prisma migrate deploy`만, 전에 `pg_dump -Fc -d sejong_scholarship_dev -f backup.dump`.
-- 모든 앱 설정(ValidationPipe 화이트리스트, Swagger)은 `src/setup-app.ts` 한 곳. main · e2e · openapi 내보내기가 같이 쓴다.
+- 손으로 넣은 마이그레이션 SQL(부분 고유 인덱스 `collection_runs_source_active_key`, `collection_schedules` 시드)은 Prisma 스키마에 없다. 새 마이그레이션 SQL에 이것을 지우는 줄이 생기면 빼고, pipeline `tests/sql/` 사본도 같이 갱신한다 (ADR-004).
+- 개발 DB 적용은 사용자가 한다: `pg_dump -Fc -d sejong_scholarship_dev -f backup.dump` → `npm run db:deploy`. 에이전트는 테스트 DB에만 `migrate deploy`.
+- 관리자 API(`/admin/*`)는 `AdminTokenGuard` 뒤에 둔다. 키는 `ADMIN_TOKEN`(없으면 전부 404). e2e 키는 `vitest.config.e2e.ts`의 `test.env`. 에러는 `ApiException`(code 포함)으로 던지고 `HttpExceptionFilter`가 `{statusCode, code, message}`로 바꾼다.
+- 모든 앱 설정(ValidationPipe 화이트리스트, 예외 필터, Swagger)은 `src/setup-app.ts` 한 곳. main · e2e · openapi 내보내기가 같이 쓴다.
 - 엔드포인트를 추가·변경하면 Swagger 데코레이터를 달고 `npm run openapi:export` → `openapi.json` 커밋 (CI가 최신 여부 검사).
 - 매칭·중복수혜 판정 로직은 순수 함수로 두고 pipeline 레포 `fixtures/judgment/*.json`을 테스트 입력으로 쓴다.
 - `@nestjs/observe`(외부 관측 서비스)는 쓰지 않는다. `nest` 생성기가 다시 넣으면 지운다.
