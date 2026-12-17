@@ -17,17 +17,23 @@ export class CollectionSchedulesService {
   }
 
   // ADM-7. 행은 마이그레이션 시드로만 생긴다 — 없는 source는 404.
-  async update(source: string, dto: UpdateCollectionScheduleDto): Promise<CollectionScheduleDto> {
+  async update(
+    source: string,
+    dto: UpdateCollectionScheduleDto,
+  ): Promise<CollectionScheduleDto> {
     const { count } = await this.prisma.collectionSchedule.updateMany({
       where: { source },
       data: {
         enabled: dto.enabled,
         times: dto.times,
-        ...(dto.options ? { options: toOptionsJson(dto.options) as Prisma.InputJsonObject } : {}),
+        ...(dto.options
+          ? { options: toOptionsJson(dto.options) as Prisma.InputJsonObject }
+          : {}),
         updatedAt: new Date(),
       },
     });
-    if (count === 0) throw new NotFoundException('수집 출처를 찾을 수 없습니다');
+    if (count === 0)
+      throw new NotFoundException('수집 출처를 찾을 수 없습니다');
     return toDto(
       await this.prisma.collectionSchedule.findUniqueOrThrow({
         where: { source },

@@ -31,11 +31,16 @@ describe('tokensMatch', () => {
 
 describe('AdminTokenGuard', () => {
   function guardWith(adminToken: string | undefined) {
-    const config = { get: vi.fn(() => adminToken) } as unknown as ConfigService<Env, true>;
+    const config = { get: vi.fn(() => adminToken) } as unknown as ConfigService<
+      Env,
+      true
+    >;
     return new AdminTokenGuard(config);
   }
 
-  function contextWith(headers: Record<string, string | string[]>): ExecutionContext {
+  function contextWith(
+    headers: Record<string, string | string[]>,
+  ): ExecutionContext {
     const req = { headers, method: 'GET', originalUrl: '/admin/session' };
     return {
       switchToHttp: () => ({ getRequest: () => req }),
@@ -43,28 +48,34 @@ describe('AdminTokenGuard', () => {
   }
 
   it('토큰이 맞으면 통과', () => {
-    expect(guardWith('k1').canActivate(contextWith({ 'x-admin-token': 'k1' }))).toBe(true);
+    expect(
+      guardWith('k1').canActivate(contextWith({ 'x-admin-token': 'k1' })),
+    ).toBe(true);
   });
 
   it('토큰이 없으면 404', () => {
-    expect(() => guardWith('k1').canActivate(contextWith({}))).toThrow(NotFoundException);
+    expect(() => guardWith('k1').canActivate(contextWith({}))).toThrow(
+      NotFoundException,
+    );
   });
 
   it('토큰이 틀리면 404', () => {
-    expect(() => guardWith('k1').canActivate(contextWith({ 'x-admin-token': 'k2' }))).toThrow(
-      NotFoundException,
-    );
+    expect(() =>
+      guardWith('k1').canActivate(contextWith({ 'x-admin-token': 'k2' })),
+    ).toThrow(NotFoundException);
   });
 
   it('헤더가 여러 개면 404', () => {
     expect(() =>
-      guardWith('k1').canActivate(contextWith({ 'x-admin-token': ['k1', 'k1'] })),
+      guardWith('k1').canActivate(
+        contextWith({ 'x-admin-token': ['k1', 'k1'] }),
+      ),
     ).toThrow(NotFoundException);
   });
 
   it('서버에 ADMIN_TOKEN이 없으면 무엇을 보내도 404', () => {
-    expect(() => guardWith(undefined).canActivate(contextWith({ 'x-admin-token': '' }))).toThrow(
-      NotFoundException,
-    );
+    expect(() =>
+      guardWith(undefined).canActivate(contextWith({ 'x-admin-token': '' })),
+    ).toThrow(NotFoundException);
   });
 });

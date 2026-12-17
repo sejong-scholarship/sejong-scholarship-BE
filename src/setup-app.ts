@@ -1,11 +1,28 @@
+import { ConfigService } from '@nestjs/config';
+import cookieParser from 'cookie-parser';
+import type { Env } from './config/env.validation.js';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ADMIN_SECURITY } from './admin/admin-security.js';
 import { ADMIN_TOKEN_HEADER } from './admin/admin-token.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
-import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
+import {
+  DocumentBuilder,
+  type OpenAPIObject,
+  SwaggerModule,
+} from '@nestjs/swagger';
 
 // main.ts · e2e 테스트 · openapi 내보내기가 같은 설정을 쓰도록 한 곳에 둔다.
 export function configureApp(app: INestApplication): void {
+  // CORS는 프론트 출처 하나만, 쿠키(refresh) 허용
+  const origin = app
+    .get(ConfigService<Env, true>)
+    .get('FR_ORIGIN', { infer: true });
+  app.enableCors({
+    origin: (requestOrigin, callback) =>
+      callback(null, requestOrigin === origin ? origin : false),
+    credentials: true,
+  });
+  app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true, // DTO에 없는 필드는 제거
@@ -32,6 +49,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
       },
       ADMIN_SECURITY,
     )
+    .addBearerAuth()
     .build();
   return SwaggerModule.createDocument(app, config);
 }

@@ -1,4 +1,9 @@
-import { HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  HttpStatus,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { type CollectionRun, Prisma } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { ApiException } from '../../common/api-exception.js';
@@ -100,7 +105,9 @@ export class CollectionRunsService {
 
   private async findOrThrow(id: string): Promise<CollectionRun> {
     // uuid 형식이 아니면 DB까지 가지 않고 없는 것으로 (계약: 404)
-    const run = isUUID(id) ? await this.prisma.collectionRun.findUnique({ where: { id } }) : null;
+    const run = isUUID(id)
+      ? await this.prisma.collectionRun.findUnique({ where: { id } })
+      : null;
     if (!run) throw new NotFoundException('수집 실행을 찾을 수 없습니다');
     return run;
   }
@@ -116,7 +123,10 @@ export class CollectionRunsService {
     );
   }
 
-  private toDto(run: CollectionRun, now: Date = this.clock.now()): CollectionRunDto {
+  private toDto(
+    run: CollectionRun,
+    now: Date = this.clock.now(),
+  ): CollectionRunDto {
     return {
       ...run,
       options: run.options as CollectionRunDto['options'],
@@ -128,5 +138,7 @@ export class CollectionRunsService {
 }
 
 function isUniqueViolation(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+  return (
+    e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002'
+  );
 }

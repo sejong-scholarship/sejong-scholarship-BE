@@ -42,11 +42,18 @@ describe('isStale', () => {
 
   it('running인데 heartbeat가 아직 없으면 시작 시각 기준', () => {
     const base = { status: 'running' as const, requestedAt: minutesAgo(60) };
-    expect(isStale(run({ ...base, startedAt: minutesAgo(1) }), NOW)).toBe(false);
+    expect(isStale(run({ ...base, startedAt: minutesAgo(1) }), NOW)).toBe(
+      false,
+    );
     expect(isStale(run({ ...base, startedAt: minutesAgo(3) }), NOW)).toBe(true);
   });
 
-  it.each(['succeeded', 'failed', 'cancelled'] as const)('%s는 항상 false', (status) => {
-    expect(isStale(run({ status, requestedAt: minutesAgo(999) }), NOW)).toBe(false);
-  });
+  it.each(['succeeded', 'failed', 'cancelled'] as const)(
+    '%s는 항상 false',
+    (status) => {
+      expect(isStale(run({ status, requestedAt: minutesAgo(999) }), NOW)).toBe(
+        false,
+      );
+    },
+  );
 });

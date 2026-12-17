@@ -50,7 +50,8 @@ export class CollectionRunDto {
   @ApiProperty({
     ...jsonObject,
     nullable: true,
-    description: '{ phase: "listing"|"fetching"|"saving", listed, processed, total?, current? }',
+    description:
+      '{ phase: "listing"|"fetching"|"saving", listed, processed, total?, current? }',
   })
   progress: Record<string, unknown> | null;
 

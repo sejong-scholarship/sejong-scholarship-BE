@@ -10,7 +10,9 @@ describe('Health (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
@@ -26,7 +28,9 @@ describe('Health (e2e)', () => {
   });
 
   it('GET /docs-json → OpenAPI 문서에 /health 포함', async () => {
-    const res = await request(app.getHttpServer()).get('/docs-json').expect(200);
+    const res = await request(app.getHttpServer())
+      .get('/docs-json')
+      .expect(200);
     expect(res.body.openapi).toMatch(/^3\./);
     expect(res.body.paths).toHaveProperty('/health');
   });

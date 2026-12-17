@@ -1,0 +1,59 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { ApiException } from '../common/api-exception.js';
+import { CLOCK, type Clock } from '../common/clock.js';
+
+export interface RateRule {
+  /** 같은 키로 허용하는 최대 횟수 */
+  limit: number;
+  /** 창 길이 (ms) */
+  windowMs: number;
+}
+
+// 가입·재발송: 이메일당 1분 1회, IP당 10분 10회. 로그인: 이메일+IP당 10분 10회 (auth.md).
+export const MAIL_EMAIL_RULE: RateRule = { limit: 1, windowMs: 60_000 };
+export const MAIL_IP_RULE: RateRule = { limit: 10, windowMs: 600_000 };
+export const LOGIN_RULE: RateRule = { limit: 10, windowMs: 600_000 };
+
+// 프로세스 메모리 슬라이딩 윈도우. 서버가 여러 대가 되면 공유 저장소(Redis 등)로 바꿔야 한다.
+@Injectable()
+export class RateLimiter {
+  private readonly hits = new Map<string, number[]>();
+
+  constructor(@Inject(CLOCK) private readonly clock: Clock) {}
+
+  /** 모든 규칙을 통과할 때만 기록하고, 하나라도 넘으면 429 RATE_LIMITED. */
+  consume(checks: Array<{ key: string; rule: RateRule }>): void {
+    const now = this.clock.now().getTime();
+    const recent = checks.map(({ key, rule }) => ({
+      key,
+      rule,
+      times: (this.hits.get(key) ?? []).filter((t) => now - t < rule.windowMs),
+    }));
+    if (recent.some((c) => c.times.length >= c.rule.limit)) {
+      for (const c of recent) this.store(c.key, c.times);
+      throw new ApiException(
+        429,
+        'RATE_LIMITED',
+        '요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요',
+      );
+    }
+    for (const c of recent) this.store(c.key, [...c.times, now]);
+    if (this.hits.size > 10_000) this.prune(now);
+  }
+
+  reset(): void {
+    this.hits.clear();
+  }
+
+  private store(key: string, times: number[]): void {
+    if (times.length === 0) this.hits.delete(key);
+    else this.hits.set(key, times);
+  }
+
+  private prune(now: number): void {
+    const longest = Math.max(MAIL_IP_RULE.windowMs, LOGIN_RULE.windowMs);
+    for (const [key, times] of this.hits) {
+      if (times.every((t) => now - t >= longest)) this.hits.delete(key);
+    }
+  }
+}

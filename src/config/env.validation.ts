@@ -30,32 +30,46 @@ function parseBool(raw: unknown, name: string, fallback: boolean): boolean {
 export function validateEnv(raw: Record<string, unknown>): Env {
   const url = raw.DATABASE_URL;
   if (typeof url !== 'string' || !/^postgres(ql)?:\/\//.test(url)) {
-    throw new Error('DATABASE_URL이 없거나 postgresql:// 형식이 아닙니다 (.env.example 참고)');
+    throw new Error(
+      'DATABASE_URL이 없거나 postgresql:// 형식이 아닙니다 (.env.example 참고)',
+    );
   }
-  const port = raw.PORT === undefined || raw.PORT === '' ? 4000 : Number(raw.PORT);
+  const port =
+    raw.PORT === undefined || raw.PORT === '' ? 4000 : Number(raw.PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(`PORT 값이 올바르지 않습니다: ${String(raw.PORT)}`);
   }
   const adminToken =
-    typeof raw.ADMIN_TOKEN === 'string' && raw.ADMIN_TOKEN !== '' ? raw.ADMIN_TOKEN : undefined;
+    typeof raw.ADMIN_TOKEN === 'string' && raw.ADMIN_TOKEN !== ''
+      ? raw.ADMIN_TOKEN
+      : undefined;
 
   const jwtSecret = raw.JWT_SECRET;
-  if (typeof jwtSecret !== 'string' || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
+  if (
+    typeof jwtSecret !== 'string' ||
+    jwtSecret.length < MIN_JWT_SECRET_LENGTH
+  ) {
     throw new Error(
       `JWT_SECRET이 없거나 ${MIN_JWT_SECRET_LENGTH}자보다 짧습니다 (openssl rand -hex 32)`,
     );
   }
 
   const domainsRaw =
-    typeof raw.ALLOWED_EMAIL_DOMAINS === 'string' && raw.ALLOWED_EMAIL_DOMAINS.trim() !== ''
+    typeof raw.ALLOWED_EMAIL_DOMAINS === 'string' &&
+    raw.ALLOWED_EMAIL_DOMAINS.trim() !== ''
       ? raw.ALLOWED_EMAIL_DOMAINS
       : DEFAULT_ALLOWED_EMAIL_DOMAINS;
   const domains = domainsRaw
     .split(',')
     .map((d) => d.trim().toLowerCase())
     .filter((d) => d !== '');
-  if (domains.length === 0 || domains.some((d) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))) {
-    throw new Error(`ALLOWED_EMAIL_DOMAINS 형식이 올바르지 않습니다: ${domainsRaw}`);
+  if (
+    domains.length === 0 ||
+    domains.some((d) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))
+  ) {
+    throw new Error(
+      `ALLOWED_EMAIL_DOMAINS 형식이 올바르지 않습니다: ${domainsRaw}`,
+    );
   }
 
   const frRaw =
@@ -65,7 +79,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   let frOrigin: string;
   try {
     const u = new URL(frRaw);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('protocol');
+    if (u.protocol !== 'http:' && u.protocol !== 'https:')
+      throw new Error('protocol');
     frOrigin = u.origin; // 끝의 슬래시·경로 제거
   } catch {
     throw new Error(`FR_ORIGIN이 올바른 http(s) 주소가 아닙니다: ${frRaw}`);

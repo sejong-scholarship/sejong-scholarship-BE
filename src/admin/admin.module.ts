@@ -9,7 +9,11 @@ import { CollectionSchedulesService } from './collection-schedules/collection-sc
 
 // 관리자 API (/admin/*). 모두 AdminTokenGuard 뒤에 있다 (ADR-007 임시).
 @Module({
-  controllers: [AdminSessionController, CollectionRunsController, CollectionSchedulesController],
+  controllers: [
+    AdminSessionController,
+    CollectionRunsController,
+    CollectionSchedulesController,
+  ],
   providers: [
     AdminTokenGuard,
     CollectionRunsService,

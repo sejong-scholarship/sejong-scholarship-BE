@@ -15,6 +15,7 @@ const DEFAULT_CODES: Partial<Record<number, ErrorCode>> = {
   403: 'FORBIDDEN',
   404: 'NOT_FOUND',
   409: 'CONFLICT',
+  429: 'RATE_LIMITED',
   500: 'INTERNAL_ERROR',
 };
 
@@ -53,7 +54,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
     // 내부 메시지(쿼리·비밀값이 섞일 수 있음)는 응답에 싣지 않고 서버 로그에만
     this.logger.error(
-      exception instanceof Error ? (exception.stack ?? exception.message) : exception,
+      exception instanceof Error
+        ? (exception.stack ?? exception.message)
+        : exception,
     );
     const status = HttpStatus.INTERNAL_SERVER_ERROR;
     return {
