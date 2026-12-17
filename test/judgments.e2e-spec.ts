@@ -250,7 +250,7 @@ describe('Judgments (e2e)', () => {
     expect(detail.body.unparsed).toHaveLength(1);
   });
 
-  it('판정은 필요한 컬럼(id, record)만 읽는다', async () => {
+  it('판정은 필요한 컬럼(id, title, record)만 읽는다', async () => {
     const token = await login('select@sju.ac.kr', profile());
     await seed({ name: 'A' });
     const spy = vi.spyOn(ctx.prisma.notice, 'findMany');
@@ -258,7 +258,148 @@ describe('Judgments (e2e)', () => {
     const args = spy.mock.calls[0][0] as { select?: Record<string, unknown>; include?: unknown };
     spy.mockRestore();
     expect(args.include).toBeUndefined();
-    expect(Object.keys(args.select ?? {}).sort()).toEqual(['currentRecord', 'id']);
+    expect(Object.keys(args.select ?? {}).sort()).toEqual(['currentRecord', 'id', 'title']);
+  });
+
+  describe('중복수혜', () => {
+    const T = 4_000_000;
+    const cap = { type: 'tuition_cap_difference', evidence: q('타장학금 수혜자는 등록금 범위 내에서 차액 지급') };
+    const coverFull = { type: 'exclude_if_other_coverage', min_ratio: 1, evidence: q('타장학금을 전액 수혜한 자') };
+    const trackOf = (rules: object[], extra: object = {}) => ({
+      amount: { kind: 'fixed_krw', value: 1_000_000 },
+      nature: 'tuition',
+      duplicate_rules: rules,
+      ...extra,
+    });
+    const received = (extra: object = {}) => ({
+      name: '교외 등록금 장학금',
+      term: { year: 2026, semester: 2 },
+      nature: 'tuition',
+      amount_krw: 3_500_000,
+      ...extra,
+    });
+    const dupProfile = (receipts: object[], tuition_krw: number | null = T) => ({
+      ...profile(),
+      receipts,
+      ...(tuition_krw !== null ? { tuition_krw } : {}),
+    });
+
+    it('수혜 이력 있는 프로필: JDG-2 는 reduced + 예상 금액 + 근거, JDG-1 은 result·개수만', async () => {
+      const token = await login('dup-reduced@sju.ac.kr', dupProfile([received()]));
+      const a = await seed({ name: '차액', extra: { tracks: [trackOf([cap, coverFull])] } });
+      const detail = (await ctx.api().get(`/me/judgments/${a.id}`).set(bearer(token)).expect(200)).body;
+      expect(detail.result).toBe('eligible');
+      expect(detail).not.toHaveProperty('duplicatePending');
+      expect(detail).not.toHaveProperty('resultReason');
+      expect(detail.duplicate).toMatchObject({
+        result: 'reduced',
+        expectedAmountKrw: 500_000,
+        originalAmountKrw: 1_000_000,
+        affectsExisting: [],
+      });
+      expect(detail.duplicate.reasons[0]).toMatchObject({
+        rule: 'tuition_cap_difference',
+        effect: 'reduced',
+        evidence: q('타장학금 수혜자는 등록금 범위 내에서 차액 지급'),
+      });
+      const list = (await ctx.api().get('/me/judgments').set(bearer(token)).expect(200)).body;
+      const item = list.items.find((i: { scholarshipId: string }) => i.scholarshipId === a.id);
+      expect(item.duplicate).toEqual({ result: 'reduced', affectsExistingCount: 0 });
+      expect(JSON.stringify(item)).not.toContain('타장학금 수혜자는');
+      expect(JSON.stringify(item)).not.toContain('expectedAmountKrw');
+    });
+
+    it('conflict → ineligible, 등록금 미입력으로 비율을 모르면 unknown → check_needed', async () => {
+      const a = await seed({ name: '전액제외', extra: { tracks: [trackOf([coverFull])] } });
+      const t1 = await login('dup-conflict@sju.ac.kr', dupProfile([received({ amount_krw: T })]));
+      const r1 = (await ctx.api().get(`/me/judgments/${a.id}`).set(bearer(t1)).expect(200)).body;
+      expect(r1).toMatchObject({ result: 'ineligible', duplicate: { result: 'conflict' } });
+      const t2 = await login('dup-unknown@sju.ac.kr', dupProfile([received()], null));
+      const r2 = (await ctx.api().get(`/me/judgments/${a.id}`).set(bearer(t2)).expect(200)).body;
+      expect(r2).toMatchObject({ result: 'check_needed', duplicate: { result: 'unknown' } });
+    });
+
+    it('양방향: 서비스 공고를 수혜로 고른 경우 그 공고의 규칙으로 영향을 계산하고, 이미 받는 장학금 조회는 한 번', async () => {
+      const merit = await seed({
+        name: '성적향상',
+        extra: { tracks: [trackOf([cap, coverFull])] },
+      });
+      const stem = await seed({
+        name: '이공계',
+        extra: { tracks: [trackOf([{ type: 'allowed' }], { amount: { kind: 'tuition_full' } })] },
+      });
+      const token = await login(
+        'dup-both@sju.ac.kr',
+        dupProfile([
+          received({ name: '성적향상 장학금', scholarship_id: merit.id, amount_krw: 1_000_000 }),
+        ]),
+      );
+      const spy = vi.spyOn(ctx.prisma.notice, 'findMany');
+      const detail = (await ctx.api().get(`/me/judgments/${stem.id}`).set(bearer(token)).expect(200)).body;
+      // JDG-2: 본 공고 1회 + 이미 받는 장학금 레코드 1회 (findFirst 1 + findMany 1)
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+      expect(detail.result).toBe('eligible');
+      expect(detail.duplicate.result).toBe('ok');
+      expect(detail.duplicate.affectsExisting).toHaveLength(1);
+      expect(detail.duplicate.affectsExisting[0]).toMatchObject({
+        receiptName: '성적향상 장학금',
+        scholarshipId: merit.id,
+        effect: 'canceled',
+        evidence: q('타장학금 수혜자는 등록금 범위 내에서 차액 지급'),
+      });
+      const list = (await ctx.api().get('/me/judgments').set(bearer(token)).expect(200)).body;
+      const byId = Object.fromEntries(list.items.map((i: { scholarshipId: string }) => [i.scholarshipId, i]));
+      expect(byId[stem.id].duplicate).toEqual({ result: 'ok', affectsExistingCount: 1 });
+    });
+
+    it('게시되지 않은 공고를 수혜로 골랐으면 직접 입력처럼 취급(양방향 영향 없음)', async () => {
+      const hidden = await seed({ name: '숨김', status: 'hidden', extra: { tracks: [trackOf([cap])] } });
+      const stem = await seed({
+        name: '이공계',
+        extra: { tracks: [trackOf([{ type: 'allowed' }], { amount: { kind: 'tuition_full' } })] },
+      });
+      const token = await login(
+        'dup-hidden@sju.ac.kr',
+        dupProfile([received({ scholarship_id: hidden.id })]),
+      );
+      const d = (await ctx.api().get(`/me/judgments/${stem.id}`).set(bearer(token)).expect(200)).body;
+      expect(d.duplicate.affectsExisting).toEqual([]);
+    });
+
+    it('one_of: JDG-1 byTrack 에 트랙별 duplicate.result 와 개수만', async () => {
+      const a = await seed({
+        name: '두 유형',
+        extra: {
+          track_selection: 'one_of',
+          tracks: [
+            trackOf([{ type: 'allowed' }, coverFull], { name: '등록금', amount: { kind: 'tuition_full' } }),
+            trackOf([{ type: 'allowed' }], { name: '생활비', nature: 'living' }),
+          ],
+        },
+      });
+      const token = await login('dup-track@sju.ac.kr', dupProfile([received({ amount_krw: T })]));
+      const list = (await ctx.api().get('/me/judgments').set(bearer(token)).expect(200)).body;
+      const item = list.items.find((i: { scholarshipId: string }) => i.scholarshipId === a.id);
+      expect(item.byTrack).toEqual([
+        { track: 0, name: '등록금', result: 'ineligible', duplicate: { result: 'conflict', affectsExistingCount: 0 } },
+        { track: 1, name: '생활비', result: 'eligible', duplicate: { result: 'ok', affectsExistingCount: 0 } },
+      ]);
+      expect(item.result).toBe('eligible');
+    });
+
+    it('JDG-2 의 모든 조건에 criteria, JDG-1 은 client_side 만', async () => {
+      const token = await login('dup-criteria@sju.ac.kr', profile());
+      const a = await seed({
+        name: '기준값',
+        conditions: [gpaCondition, { type: 'grade_level', values: [3], basis: 'current' }],
+      });
+      const d = (await ctx.api().get(`/me/judgments/${a.id}`).set(bearer(token)).expect(200)).body;
+      expect(d.conditions[0].criteria).toEqual({ term: 'prev', min: 3.5, scale: 4.5 });
+      expect(d.conditions[1].criteria).toEqual({ values: [3], basis: 'current' });
+      const list = (await ctx.api().get('/me/judgments').set(bearer(token)).expect(200)).body;
+      expect(list.items[0].conditions.every((c: object) => !('criteria' in c))).toBe(true);
+    });
   });
 
   it('레코드 하나가 깨져도 목록은 나오고 그 공고만 check_needed', async () => {

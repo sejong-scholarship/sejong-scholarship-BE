@@ -11,4 +11,4 @@ pipeline 레포의 판정 케이스 사본이다. **직접 고치지 않는다**
   - `schema/profile.v1.schema.json` → `schemas/profile.v1.schema.json`
 - 원본과 같은지 확인 (줄바꿈 차이는 무시): `npm run fixtures:check -- <pipeline 레포 경로>`
 
-테스트는 `src/matching/judgment-cases.spec.ts`. `expected.result`·`expected.conditions[].state`를 검증하고, 중복수혜 기대값(`duplicate`·`expected_amount_krw`·`by_track[].duplicate`)은 4주차 전까지 건너뛴다.
+테스트는 `src/matching/judgment-cases.spec.ts`. `expected.result`·`conditions[].state`·`duplicate`·`expected_amount_krw`·`by_track[]`을 모두 검증한다 (`duplicate: affects_existing`은 `duplicate.result=ok` + `affectsExisting` 비어 있지 않음).

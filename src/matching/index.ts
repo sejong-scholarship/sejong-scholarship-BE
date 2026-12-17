@@ -3,3 +3,10 @@ export { judgeRecord, andState, orState, resultOf, bestResult, summarizeJudgment
 export type { JudgmentBody } from './judge.js';
 export { indexDepartments, loadDepartments } from './departments.js';
 export * from './types.js';
+export {
+  judgeDuplicate,
+  normalizeName,
+  resolveAmount,
+  duplicateRank,
+} from './duplicate.js';
+export type { DuplicateInput, PublishedRecord } from './duplicate.js';

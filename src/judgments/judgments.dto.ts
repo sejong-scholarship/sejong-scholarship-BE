@@ -1,13 +1,32 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-export const JUDGMENT_RESULTS = ['eligible', 'check_needed', 'ineligible', 'needs_client'] as const;
-export const CONDITION_STATES = ['met', 'unmet', 'unknown', 'client_side'] as const;
+export const JUDGMENT_RESULTS = [
+  'eligible',
+  'check_needed',
+  'ineligible',
+  'needs_client',
+] as const;
+export const CONDITION_STATES = [
+  'met',
+  'unmet',
+  'unknown',
+  'client_side',
+] as const;
+
+export const DUPLICATE_EFFECTS = [
+  'ok',
+  'reduced',
+  'conflict',
+  'unknown',
+] as const;
 
 export class EvidenceDto {
   @ApiProperty({ description: '공고 원문의 정확한 부분 문자열' })
   quote: string;
 
-  @ApiPropertyOptional({ description: '출처 필드 (body · 첨부파일명 · CSV 컬럼명)' })
+  @ApiPropertyOptional({
+    description: '출처 필드 (body · 첨부파일명 · CSV 컬럼명)',
+  })
   source_field?: string;
 }
 
@@ -29,7 +48,10 @@ export class ConditionJudgmentDto {
   })
   state: string;
 
-  @ApiProperty({ example: '직전학기(2026-1) 평점 3.2 < 기준 3.5', description: '학생용 한 줄 사유' })
+  @ApiProperty({
+    example: '직전학기(2026-1) 평점 3.2 < 기준 3.5',
+    description: '학생용 한 줄 사유',
+  })
   reason: string;
 
   @ApiProperty({ type: EvidenceDto, nullable: true })
@@ -39,7 +61,7 @@ export class ConditionJudgmentDto {
     type: 'object',
     additionalProperties: true,
     description:
-      'client_side 조건의 기준값. income: {basis, max}, special_status: {any_of}. 서버가 최종학년·5년제 override 를 반영한 실효 기준값이며, 여부를 몰라 기준이 갈리면 client_side 가 아니라 unknown 이다. 브라우저가 이 값으로 최종 판정한다. (계약 추가 필드)',
+      '레코드 조건의 기준값 (evidence 제외, 최종학년·5년제 override 반영한 실효값). 예: gpa {term, min, scale}, income {basis, max}. client_side 조건은 브라우저가 이 값으로 최종 판정한다. 여부를 몰라 기준이 갈려 unknown 인 조건에는 없다.',
     example: { basis: 'kosaf_bracket', max: 8 },
   })
   criteria?: Record<string, unknown>;
@@ -53,6 +75,83 @@ export class TextWithEvidenceDto {
   evidence: EvidenceDto | null;
 }
 
+export class DuplicateReasonDto {
+  @ApiProperty({
+    example: 'tuition_cap_difference',
+    description: '규칙 타입 (규칙이 없으면 none)',
+  })
+  rule: string;
+
+  @ApiProperty({ enum: DUPLICATE_EFFECTS })
+  effect: string;
+
+  @ApiProperty({ description: '학생용 한 줄 사유' })
+  text: string;
+
+  @ApiProperty({ type: EvidenceDto, nullable: true })
+  evidence: EvidenceDto | null;
+}
+
+export class AffectsExistingDto {
+  @ApiProperty()
+  receiptName: string;
+
+  @ApiProperty({ format: 'uuid' })
+  scholarshipId: string;
+
+  @ApiProperty({ enum: ['canceled', 'reduced', 'unknown'] })
+  effect: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: Number,
+    description: 'reduced 일 때 줄어든 예상 금액 (모르면 null)',
+  })
+  expectedAmountKrw?: number | null;
+
+  @ApiProperty()
+  text: string;
+
+  @ApiProperty({ type: EvidenceDto, nullable: true })
+  evidence: EvidenceDto | null;
+}
+
+export class DuplicateDto {
+  @ApiProperty({
+    enum: DUPLICATE_EFFECTS,
+    description:
+      '지원하려는 공고 쪽 결과. conflict → 최종 ineligible, unknown → check_needed. reduced·affectsExisting 은 판정을 바꾸지 않고 경고로만 쓴다.',
+  })
+  result: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: Number,
+    description:
+      'reduced 일 때 예상 금액 (등록금을 모르면 null = 줄어들 수 있음)',
+  })
+  expectedAmountKrw?: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: Number,
+    description: 'reduced 일 때 원래 금액',
+  })
+  originalAmountKrw?: number | null;
+
+  @ApiProperty({
+    type: [DuplicateReasonDto],
+    description: '이 공고의 규칙별 근거',
+  })
+  reasons: DuplicateReasonDto[];
+
+  @ApiProperty({
+    type: [AffectsExistingDto],
+    description: '이미 받는 장학금(서비스 공고) 쪽 영향',
+  })
+  affectsExisting: AffectsExistingDto[];
+}
+
 export class TrackJudgmentDto {
   @ApiProperty({ description: 'tracks 배열 인덱스' })
   track: number;
@@ -63,11 +162,14 @@ export class TrackJudgmentDto {
   @ApiProperty({ enum: JUDGMENT_RESULTS })
   result: string;
 
-  @ApiPropertyOptional({ description: '이 유형의 result 를 낮춘 사유 (중복수혜 확인 필요)' })
+  @ApiPropertyOptional({
+    description:
+      '중복수혜(conflict·unknown)가 이 유형의 result 를 정한 경우의 사유',
+  })
   reason?: string;
 
-  @ApiProperty({ description: '수혜 이력이 있고 이 유형에 allowed 가 아닌 중복 규칙이 있음' })
-  duplicatePending: boolean;
+  @ApiProperty({ type: DuplicateDto })
+  duplicate: DuplicateDto;
 }
 
 export class JudgmentDto {
@@ -89,21 +191,17 @@ export class JudgmentDto {
   @ApiProperty({ type: [TextWithEvidenceDto] })
   unparsed: TextWithEvidenceDto[];
 
-  @ApiPropertyOptional({ type: [TrackJudgmentDto], description: 'track_selection = one_of 일 때만' })
+  @ApiPropertyOptional({
+    type: [TrackJudgmentDto],
+    description: 'track_selection = one_of 일 때만',
+  })
   byTrack?: TrackJudgmentDto[];
 
-  @ApiPropertyOptional({
-    description:
-      'result 를 조건 판정보다 낮춘 사유 (중복수혜 판정 전 보호: 수혜 내역이 있고 allowed 가 아닌 중복 규칙이 있으면 eligible → check_needed). 없으면 조건 판정 그대로. (계약 추가 필드)',
-    example: '수혜 중인 장학금과의 중복수혜 여부 확인 필요',
-  })
-  resultReason?: string;
-
   @ApiProperty({
-    description:
-      '중복수혜 확인이 남음: 프로필에 수혜 이력이 있고 대표 결과 유형에 allowed 가 아닌 중복 규칙이 있다. 서버는 eligible 만 check_needed 로 낮추므로, 브라우저가 client_side 를 마저 판정해 최종 eligible 이 되면 duplicatePending 일 때 check_needed 로 낮춘다.',
+    type: DuplicateDto,
+    description: '대표 유형의 중복수혜 판정 (one_of 는 가장 좋은 결과의 유형)',
   })
-  duplicatePending: boolean;
+  duplicate: DuplicateDto;
 
   @ApiProperty()
   deadlinePassed: boolean;
@@ -119,8 +217,22 @@ export class ConditionSummaryDto {
   @ApiProperty({ enum: CONDITION_STATES })
   state: string;
 
-  @ApiPropertyOptional({ type: 'object', additionalProperties: true, description: 'client_side 조건의 실효 기준값' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'client_side 조건의 실효 기준값 (그 외 조건의 기준값은 JDG-2)',
+  })
   criteria?: Record<string, unknown>;
+}
+
+export class DuplicateSummaryDto {
+  @ApiProperty({ enum: DUPLICATE_EFFECTS })
+  result: string;
+
+  @ApiProperty({
+    description: '이미 받는 장학금 쪽 영향 개수 (목록은 개수만, 내용은 JDG-2)',
+  })
+  affectsExistingCount: number;
 }
 
 export class TrackSummaryDto {
@@ -133,8 +245,8 @@ export class TrackSummaryDto {
   @ApiProperty({ enum: JUDGMENT_RESULTS })
   result: string;
 
-  @ApiProperty()
-  duplicatePending: boolean;
+  @ApiProperty({ type: DuplicateSummaryDto })
+  duplicate: DuplicateSummaryDto;
 }
 
 export class JudgmentSummaryDto {
@@ -157,23 +269,30 @@ export class JudgmentSummaryDto {
   @ApiProperty({ description: 'unparsed 개수 (문장은 JDG-2)' })
   unparsedCount: number;
 
-  @ApiPropertyOptional({ type: [TrackSummaryDto], description: 'track_selection = one_of 일 때만' })
+  @ApiPropertyOptional({
+    type: [TrackSummaryDto],
+    description: 'track_selection = one_of 일 때만',
+  })
   byTrack?: TrackSummaryDto[];
 
-  @ApiProperty({
-    description:
-      '중복수혜 확인이 남음: 프로필에 수혜 이력이 있고 대표 결과 유형에 allowed 가 아닌 중복 규칙이 있다. 서버는 eligible 만 check_needed 로 낮추므로, 브라우저가 client_side 를 마저 판정해 최종 eligible 이 되면 duplicatePending 일 때 check_needed 로 낮춘다.',
-  })
-  duplicatePending: boolean;
+  @ApiProperty({ type: DuplicateSummaryDto })
+  duplicate: DuplicateSummaryDto;
 
   @ApiProperty()
   deadlinePassed: boolean;
 }
 
 export class JudgmentListDto {
-  @ApiProperty({ type: String, format: 'date-time', description: '판정에 쓴 프로필의 마지막 저장 시각' })
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    description: '판정에 쓴 프로필의 마지막 저장 시각',
+  })
   profileUpdatedAt: string;
 
-  @ApiProperty({ type: [JudgmentSummaryDto], description: '경량 판정. 근거·사유 문장은 JDG-2' })
+  @ApiProperty({
+    type: [JudgmentSummaryDto],
+    description: '경량 판정. 근거·사유 문장은 JDG-2',
+  })
   items: JudgmentSummaryDto[];
 }

@@ -4,6 +4,7 @@ import {
   type ConditionBase,
   type JudgmentBody,
   type ProfileInput,
+  type Receipt,
   type RecordCondition,
   type RecordInput,
   type TermGrade,
@@ -269,87 +270,55 @@ describe('any_of 멤버 행 상태', () => {
   });
 });
 
-describe('C2 중복수혜 미반영 보호', () => {
-  const REASON = '수혜 중인 장학금과의 중복수혜 여부 확인 필요';
-  const receipts = [{ name: '타장학금', term: { year: 2026, semester: 2 }, nature: 'tuition' }];
-  const rules = [{ type: 'exclude_if_other_coverage', min_ratio: 1 }];
+describe('C2 중복수혜 최종 결과 합성', () => {
+  const receipts: Receipt[] = [{ name: '타장학금', term: { year: 2026, semester: 2 }, nature: 'tuition', amount_krw: 4_000_000 }];
+  const full = [{ type: 'exclude_if_other_coverage', min_ratio: 1 }];
+  const income: RecordCondition = { type: 'income', basis: 'kosaf_bracket', max: 8 };
+  const withTuition = (r: Receipt[] = receipts) => profile({ receipts: r, tuition_krw: 4_000_000 });
+  const rec = (rules: object[]) => ({ tracks: [{ duplicate_rules: rules }] }) as Partial<RecordInput>;
 
-  it('receipts 가 있고 allowed 가 아닌 규칙이 있으면 eligible 이 check_needed 로 내려간다', () => {
-    const j = judge([], profile({ receipts }), { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>);
-    expect(j.result).toBe('check_needed');
-    expect(j.resultReason).toBe(REASON);
+  it('conflict → ineligible (eligible·needs_client 모두)', () => {
+    expect(judge([], withTuition(), rec(full)).result).toBe('ineligible');
+    expect(judge([income], withTuition(), rec(full)).result).toBe('ineligible');
   });
-  it('receipts 가 비어 있으면 그대로 eligible', () => {
-    const j = judge([], profile({ receipts: [] }), { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>);
+  it('unknown → check_needed (ineligible 은 유지)', () => {
+    expect(judge([], profile({ receipts }), rec(full)).result).toBe('check_needed'); // 등록금 없음 → 비율 못 구함? 금액으로는 모름
+    expect(judge([{ type: 'grade_level', values: [1], basis: 'current' }], profile({ receipts }), rec([{ type: 'other' }])).result).toBe('ineligible');
+  });
+  it('reduced 는 결과를 바꾸지 않는다', () => {
+    const j = judge([], withTuition([{ ...receipts[0], amount_krw: 3_000_000 }]), {
+      tracks: [{ amount: { kind: 'fixed_krw', value: 2_000_000 }, duplicate_rules: [{ type: 'tuition_cap_difference' }] }],
+    });
     expect(j.result).toBe('eligible');
-    expect(j.resultReason).toBeUndefined();
+    expect(j.duplicate.result).toBe('reduced');
+    expect(j.duplicate.expectedAmountKrw).toBe(1_000_000);
   });
-  it('규칙이 allowed 뿐이면 그대로 eligible', () => {
-    const j = judge([], profile({ receipts }), { tracks: [{ duplicate_rules: [{ type: 'allowed' }] }] } as Partial<RecordInput>);
+  it('수혜 이력이 없으면 ok', () => {
+    const j = judge([], profile({ receipts: [] }), rec(full));
     expect(j.result).toBe('eligible');
+    expect(j.duplicate).toEqual({ result: 'ok', reasons: [], affectsExisting: [] });
   });
-  it('ineligible·needs_client·check_needed 는 건드리지 않는다', () => {
-    const rec = { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>;
-    expect(judge([{ type: 'grade_level', values: [1], basis: 'current' }], profile({ receipts }), rec).result).toBe('ineligible');
-  });
-  it('byTrack: 유형별로 allowed 만 있는 유형은 eligible, 아닌 유형은 check_needed, 대표는 더 좋은 쪽', () => {
-    const j = judge([], profile({ receipts }), {
+  it('byTrack: 유형별 결과, 대표는 더 좋은 쪽', () => {
+    const j = judge([], withTuition(), {
       track_selection: 'one_of',
       tracks: [
-        { name: '등록금', duplicate_rules: [{ type: 'allowed' }, ...rules] },
-        { name: '생활비', duplicate_rules: [{ type: 'allowed' }] },
+        { name: '등록금', duplicate_rules: [{ type: 'allowed' }, ...full] },
+        { name: '생활비', nature: 'living', duplicate_rules: [{ type: 'allowed' }] },
       ],
     } as Partial<RecordInput>);
-    expect(j.byTrack?.map((t) => [t.track, t.result])).toEqual([
-      [0, 'check_needed'],
-      [1, 'eligible'],
+    expect(j.byTrack?.map((t) => [t.track, t.result, t.duplicate.result])).toEqual([
+      [0, 'ineligible', 'conflict'],
+      [1, 'eligible', 'ok'],
     ]);
-    expect(j.byTrack?.[0].reason).toBe(REASON);
+    expect(j.byTrack?.[0].reason).toBeDefined();
     expect(j.byTrack?.[1].reason).toBeUndefined();
     expect(j.result).toBe('eligible');
-    expect(j.resultReason).toBeUndefined();
+    expect(j.duplicate.result).toBe('ok');
   });
-  it('byTrack 모두 낮아지면 대표도 check_needed + 사유', () => {
-    const j = judge([], profile({ receipts }), {
-      track_selection: 'one_of',
-      tracks: [{ duplicate_rules: rules }, { duplicate_rules: rules }],
-    } as Partial<RecordInput>);
-    expect(j.result).toBe('check_needed');
-    expect(j.resultReason).toBe(REASON);
-  });
-});
-
-describe('duplicatePending', () => {
-  const receipts = [{ name: '타장학금', term: { year: 2026, semester: 2 }, nature: 'tuition' }];
-  const rules = [{ type: 'exclude_if_other_coverage', min_ratio: 1 }];
-  const income: RecordCondition = { type: 'income', basis: 'kosaf_bracket', max: 8 };
-
-  it('needs_client 공고도 receipts + 중복 규칙이 있으면 true (result 는 그대로)', () => {
-    const j = judge([income], profile({ receipts }), { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>);
-    expect(j.result).toBe('needs_client');
-    expect(j.duplicatePending).toBe(true);
-  });
-  it('receipts 없음·allowed 뿐이면 false', () => {
-    const rec = { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>;
-    expect(judge([income], profile({ receipts: [] }), rec).duplicatePending).toBe(false);
-    expect(judge([income], profile({ receipts }), { tracks: [{ duplicate_rules: [{ type: 'allowed' }] }] } as Partial<RecordInput>).duplicatePending).toBe(false);
-  });
-  it('eligible 이 하향된 경우에도 true, 규칙 없는 공고는 false', () => {
-    expect(judge([], profile({ receipts }), { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>).duplicatePending).toBe(true);
-    expect(judge([], profile({ receipts })).duplicatePending).toBe(false);
-  });
-  it('byTrack: 유형별 값, 대표는 최상위 결과 유형이 모두 pending 일 때만 true', () => {
-    const j = judge([income], profile({ receipts }), {
-      track_selection: 'one_of',
-      tracks: [{ duplicate_rules: rules }, { duplicate_rules: [{ type: 'allowed' }] }],
-    } as Partial<RecordInput>);
-    expect(j.byTrack?.map((t) => t.duplicatePending)).toEqual([true, false]);
-    expect(j.duplicatePending).toBe(false);
-    const all = judge([income], profile({ receipts }), {
-      track_selection: 'one_of',
-      tracks: [{ duplicate_rules: rules }, { duplicate_rules: rules }],
-    } as Partial<RecordInput>);
-    expect(all.duplicatePending).toBe(true);
+  it('byTrack 모두 conflict 면 대표도 ineligible', () => {
+    const j = judge([], withTuition(), { track_selection: 'one_of', tracks: [{ duplicate_rules: full }, { duplicate_rules: full }] } as Partial<RecordInput>);
+    expect(j.result).toBe('ineligible');
+    expect(j.duplicate.result).toBe('conflict');
   });
 });
 
@@ -370,5 +339,31 @@ describe('마감 시각 시간대', () => {
       judgeRecord({ conditions: [], ...rec }, profile(), { now: new Date(iso), departments }).deadlinePassed;
     expect(at('2026-10-20T00:59:00Z')).toBe(false); // KST 09:59
     expect(at('2026-10-20T01:01:00Z')).toBe(true); // KST 10:01
+  });
+});
+
+describe('모든 조건의 criteria (JDG-2)', () => {
+  it('레코드 조건의 기준값을 내린다 (type·evidence·overrides 제외)', () => {
+    const j = judge([
+      { type: 'gpa', term: 'prev', min: 3.5, scale: 4.5, evidence: { quote: '직전학기 평점 3.5' } },
+      { type: 'grade_level', values: [3], basis: 'current' },
+    ]);
+    expect(j.conditions[0].criteria).toEqual({ term: 'prev', min: 3.5, scale: 4.5 });
+    expect(j.conditions[1].criteria).toEqual({ values: [3], basis: 'current' });
+  });
+  it('any_of 멤버 행에도 criteria 가 있다', () => {
+    const j = judge([{ any_of: [[{ type: 'gpa', term: 'prev', min: 3 }], [{ type: 'age', max: 30 }]] }]);
+    expect(j.conditions.map((c) => c.criteria)).toEqual([undefined, { term: 'prev', min: 3 }, { max: 30 }]);
+  });
+  it('final_year override 가 적용된 실효 기준값을 내린다', () => {
+    const c: ConditionBase = { type: 'gpa', term: 'prev', min: 3.5, overrides: { final_year: { min: 3.0 } } };
+    expect(one(c, profile({ is_final_year: true })).criteria).toEqual({ term: 'prev', min: 3.0 });
+    expect(one(c, profile({ is_final_year: false })).criteria).toEqual({ term: 'prev', min: 3.5 });
+  });
+  it('최종학년 여부를 몰라 기준이 갈리면 기준값을 내리지 않는다', () => {
+    const c: ConditionBase = { type: 'gpa', term: 'prev', min: 3.5, overrides: { final_year: { min: 3.0 } } };
+    const p = profile();
+    delete p.is_final_year;
+    expect(one(c, p).criteria).toBeUndefined();
   });
 });
