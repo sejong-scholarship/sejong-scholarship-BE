@@ -25,7 +25,7 @@ import {
 import type { Response } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/current-user.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
-import { clearRefreshCookie } from '../auth/refresh-cookie.js';
+import { clearRefreshCookie, cookieSettings } from '../auth/refresh-cookie.js';
 import { ErrorResponseDto } from '../common/error-response.dto.js';
 import type { Env } from '../config/env.validation.js';
 import { DeleteMeDto, MeDto, ProfileDataDto } from './me.dto.js';
@@ -96,6 +96,6 @@ export class MeController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     await this.me.delete(user.id, dto.password);
-    clearRefreshCookie(res, this.config.get('COOKIE_SECURE', { infer: true }));
+    clearRefreshCookie(res, cookieSettings(this.config));
   }
 }

@@ -23,7 +23,13 @@ import {
   VerifyEmailDto,
 } from './auth.dto.js';
 import { AuthService, RefreshRaceLostException } from './auth.service.js';
-import { clearRefreshCookie, REFRESH_COOKIE, setRefreshCookie } from './refresh-cookie.js';
+import {
+  clearRefreshCookie,
+  type CookieSettings,
+  cookieSettings,
+  REFRESH_COOKIE,
+  setRefreshCookie,
+} from './refresh-cookie.js';
 
 const ACCEPTED: AcceptedDto = {
   message: '요청을 받았습니다. 메일함을 확인해 주세요',
@@ -101,7 +107,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AccessTokenDto> {
     const tokens = await this.auth.login(dto.email, dto.password, clientIp(req));
-    setRefreshCookie(res, tokens.refreshToken, this.secure());
+    setRefreshCookie(res, tokens.refreshToken, this.cookie());
     return { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
   }
 
@@ -119,11 +125,11 @@ export class AuthController {
   ): Promise<AccessTokenDto> {
     try {
       const tokens = await this.auth.refresh(refreshTokenOf(req));
-      setRefreshCookie(res, tokens.refreshToken, this.secure());
+      setRefreshCookie(res, tokens.refreshToken, this.cookie());
       return { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
     } catch (e) {
       // 동시 요청에서 진 쪽은 쿠키를 지우지 않는다 (승자가 받은 새 쿠키가 브라우저에 있다)
-      if (!(e instanceof RefreshRaceLostException)) clearRefreshCookie(res, this.secure());
+      if (!(e instanceof RefreshRaceLostException)) clearRefreshCookie(res, this.cookie());
       throw e;
     }
   }
@@ -134,11 +140,11 @@ export class AuthController {
   @ApiNoContentResponse()
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.logout(refreshTokenOf(req));
-    clearRefreshCookie(res, this.secure());
+    clearRefreshCookie(res, this.cookie());
   }
 
-  private secure(): boolean {
-    return this.config.get('COOKIE_SECURE', { infer: true });
+  private cookie(): CookieSettings {
+    return cookieSettings(this.config);
   }
 }
 

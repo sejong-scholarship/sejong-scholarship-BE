@@ -168,7 +168,7 @@ describe('Auth (e2e)', () => {
         c.startsWith('sjs_refresh='),
       );
       expect(cookie).toMatch(/HttpOnly/);
-      expect(cookie).toMatch(/Path=\/auth/);
+      expect(cookie).toMatch(/Path=\/api\/auth;/);
       expect(cookie).toMatch(/SameSite=Lax/);
       expect(cookie).not.toMatch(/Secure/);
     });

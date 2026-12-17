@@ -16,6 +16,7 @@ describe('validateEnv', () => {
       MAIL_MOCK: true,
       COOKIE_SECURE: false,
       TRUST_PROXY_HOPS: 0,
+      REFRESH_COOKIE_PATH: '/api/auth',
     });
   });
 
@@ -116,5 +117,18 @@ describe('validateEnv — 운영 위험 기본값', () => {
 
   it('production이 아니면 막지 않는다', () => {
     expect(() => validateEnv({ ...BASE, NODE_ENV: 'development' })).not.toThrow();
+  });
+});
+
+describe('validateEnv — REFRESH_COOKIE_PATH', () => {
+  it('기본 /api/auth, 지정하면 그 값', () => {
+    expect(validateEnv(BASE).REFRESH_COOKIE_PATH).toBe('/api/auth');
+    expect(validateEnv({ ...BASE, REFRESH_COOKIE_PATH: '/auth' }).REFRESH_COOKIE_PATH).toBe(
+      '/auth',
+    );
+  });
+
+  it.each(['auth', 'http://x/auth', '/a b', '/a;b'])('%s는 거부', (v) => {
+    expect(() => validateEnv({ ...BASE, REFRESH_COOKIE_PATH: v })).toThrow(/REFRESH_COOKIE_PATH/);
   });
 });

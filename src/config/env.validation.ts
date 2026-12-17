@@ -13,6 +13,8 @@ export interface Env {
   MAIL_MOCK: boolean;
   /** refresh 쿠키에 Secure 속성을 붙일지 (HTTPS 배포 때 true). */
   COOKIE_SECURE: boolean;
+  /** refresh 쿠키 Path. 브라우저가 보는 URL 기준: FR이 /api 프록시를 쓰면 /api/auth(기본), BE를 직접 호출하면 /auth. */
+  REFRESH_COOKIE_PATH: string;
   /** 앞단 프록시(로드밸런서 등) 개수. 0이면 X-Forwarded-For를 믿지 않는다. `true`는 허용하지 않는다. */
   TRUST_PROXY_HOPS: number;
 }
@@ -79,6 +81,12 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     throw new Error('TRUST_PROXY_HOPS는 0 이상의 정수(프록시 개수)여야 합니다 (true 불가)');
   }
 
+  const pathRaw = raw.REFRESH_COOKIE_PATH;
+  const cookiePath = pathRaw === undefined || pathRaw === '' ? '/api/auth' : pathRaw;
+  if (typeof cookiePath !== 'string' || !cookiePath.startsWith('/') || /[;\s]/.test(cookiePath)) {
+    throw new Error('REFRESH_COOKIE_PATH는 /로 시작하는 경로여야 합니다 (예: /api/auth)');
+  }
+
   const mailMock = parseBool(raw.MAIL_MOCK, 'MAIL_MOCK', true);
   const cookieSecure = parseBool(raw.COOKIE_SECURE, 'COOKIE_SECURE', false);
   if (raw.NODE_ENV === 'production') {
@@ -102,5 +110,6 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     MAIL_MOCK: mailMock,
     COOKIE_SECURE: cookieSecure,
     TRUST_PROXY_HOPS: hops,
+    REFRESH_COOKIE_PATH: cookiePath,
   };
 }
