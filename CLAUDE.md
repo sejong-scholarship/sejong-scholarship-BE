@@ -15,6 +15,10 @@
 - 관리자 API(`/admin/*`)는 `AdminTokenGuard` 뒤에 둔다. 키는 `ADMIN_TOKEN`(없으면 전부 404). e2e 키는 `vitest.config.e2e.ts`의 `test.env`. 에러는 `ApiException`(code 포함)으로 던지고 `HttpExceptionFilter`가 `{statusCode, code, message}`로 바꾼다.
 - 모든 앱 설정(ValidationPipe 화이트리스트, 예외 필터, Swagger)은 `src/setup-app.ts` 한 곳. main · e2e · openapi 내보내기가 같이 쓴다.
 - 엔드포인트를 추가·변경하면 Swagger 데코레이터를 달고 `npm run openapi:export` → `openapi.json` 커밋 (CI가 최신 여부 검사).
+- 학생 인증(`src/auth`)·프로필(`src/me`)·공고 조회(`src/scholarships`)·관리자 공고(`src/admin/notices`). 학생 API는 `JwtAuthGuard` + `@CurrentUser()`로만 사용자를 식별한다 (ID를 경로·본문으로 받지 않는다). 이메일은 소문자 저장, 계정 존재 여부를 응답·시간으로 드러내지 않는다.
+- 필수 env `JWT_SECRET`(32자 이상). 그 밖에 `ALLOWED_EMAIL_DOMAINS` · `FR_ORIGIN` · `MAIL_MOCK` · `COOKIE_SECURE` (`.env.example`). 메일은 `MailSender` 인터페이스 + mock만 있다 (SMTP는 배포 때).
+- `schemas/profile.v1.schema.json`은 pipeline `schema/profile.v1.schema.json` 사본이다. 원본이 바뀌면 복사해 갱신하고 직접 고치지 않는다. 소득분위·특수자격(`client_only`)은 받지도 저장하지도 않는다.
+- e2e 테스트 PDF는 `test/pdf-fixture.ts`가 코드로 만든다. 새 에러 코드는 `src/common/api-exception.ts`와 docs `00-common.md`에 같이 추가한다.
 - 매칭·중복수혜 판정 로직은 순수 함수로 두고 pipeline 레포 `fixtures/judgment/*.json`을 테스트 입력으로 쓴다.
 - `@nestjs/observe`(외부 관측 서비스)는 쓰지 않는다. `nest` 생성기가 다시 넣으면 지운다.
 

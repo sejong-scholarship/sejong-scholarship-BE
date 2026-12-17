@@ -26,6 +26,15 @@ curl -i -H "x-admin-token: <ADMIN_TOKEN>" http://localhost:4000/admin/session   
 
 Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는 pipeline 워커가 `collection_runs` 대기열을 보고 실행한다 (ADR-010).
 
+## 학생 인증 · 프로필 · 공고 API
+
+- `.env`에 `JWT_SECRET`(32자 이상, `openssl rand -hex 32`)이 있어야 서버가 뜬다. 나머지(`ALLOWED_EMAIL_DOMAINS` · `FR_ORIGIN` · `MAIL_MOCK` · `COOKIE_SECURE`)는 `.env.example` 참고.
+- 로컬에서는 `MAIL_MOCK=true`라 인증 메일 대신 **서버 로그**에 `[MAIL_MOCK] ... 인증 링크: http://localhost:5173/verify-email?token=...`이 찍힌다. 토큰을 `POST /auth/verify-email {token}`으로 보내면 인증된다. SMTP 발송은 배포 때 추가한다 (`MAIL_MOCK=false`는 아직 시작 실패).
+- access JWT는 15분, refresh는 `sjs_refresh` 쿠키(HttpOnly·SameSite=Lax·Path=/auth, 14일)로 매번 교체된다. 요청 제한은 서버 메모리라 인스턴스가 여러 대면 공유 저장소가 필요하다. 프록시 뒤에서는 `trust proxy` 설정이 필요하다 (IP 기준 제한).
+- CORS는 `FR_ORIGIN` 하나만 쿠키 포함으로 허용한다.
+- 프로필 검증용 JSON Schema: `schemas/profile.v1.schema.json`은 pipeline 레포 `schema/profile.v1.schema.json`의 **사본**이다 (원본은 pipeline, 여기서 고치지 않는다). 서버는 `client_only`를 뺀 형태로 검증하고, `client_only`·소득분위·특수자격 키가 있으면 400 `SENSITIVE_FIELD_REJECTED`.
+- 관리자 공고 등록(`POST /admin/notices`)은 multipart로 PDF 최대 3개(각 20MB, `%PDF-` 확인)를 받아 텍스트만 추출해 저장한다. 원본 PDF는 저장하지 않는다.
+
 ## 개발 DB에 마이그레이션 적용
 
 개발 DB(`sejong_scholarship_dev`)에는 백업 후 `migrate deploy`만 쓴다 (`migrate dev`·`reset` 금지).
