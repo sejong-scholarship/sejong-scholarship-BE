@@ -25,6 +25,8 @@ export interface Outcome {
   state: ConditionState;
   reason: string;
   criteria?: Record<string, unknown>;
+  /** override 로 기준이 갈려 기준값을 정할 수 없음 */
+  noCriteria?: true;
 }
 
 interface Env {
@@ -43,7 +45,30 @@ const fmt = (n: number): string => String(Math.round(n * 100) / 100);
 /** 세종대 고정값 (university 조건 비교용) */
 const SEJONG = { types: ['four_year'], sido: '서울' } as const;
 
+/** 레코드 조건의 기준값: type·evidence·overrides 를 뺀 나머지 필드 */
+function baseCriteria(c: ConditionBase): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(c)) {
+    if (
+      k !== 'type' &&
+      k !== 'evidence' &&
+      k !== 'overrides' &&
+      v !== undefined
+    )
+      out[k] = v;
+  }
+  return out;
+}
+
 export function evaluateCondition(c: ConditionBase, env: Env): Outcome {
+  const o = evaluateRaw(c, env);
+  if (o.criteria) return o;
+  // override 로 기준이 갈려 정할 수 없는 조건(unknown)은 기준값도 내리지 않는다
+  if (o.noCriteria) return o;
+  return { ...o, criteria: baseCriteria(c) };
+}
+
+function evaluateRaw(c: ConditionBase, env: Env): Outcome {
   switch (c.type) {
     case 'income':
       return withOverrides(
@@ -133,14 +158,22 @@ function withOverrides(
       let effective: ConditionBase = c;
       if (five && ov.five_year) effective = { ...effective, ...ov.five_year };
       if (fin && ov.final_year) effective = { ...effective, ...ov.final_year };
-      outcomes.push(evaluate(effective));
+      const o = evaluate(effective);
+      outcomes.push(
+        o.criteria ? o : { ...o, criteria: baseCriteria(effective) },
+      );
     }
   }
   const first = outcomes[0];
-  const same = outcomes.every(
-    (o) => o.state === first.state && JSON.stringify(o.criteria) === JSON.stringify(first.criteria),
-  );
-  return same ? first : unknown(ambiguousReason);
+  const sameState = outcomes.every((o) => o.state === first.state);
+  const sameCriteria = outcomes.every((o) => JSON.stringify(o.criteria) === JSON.stringify(first.criteria));
+  // client_side 는 기준값이 갈리면 브라우저가 판정할 수 없어 unknown. 그 외는 상태가 같으면 확정하되 기준값은 내리지 않는다.
+  if (sameState && sameCriteria) return first;
+  if (sameState && first.state !== 'client_side') {
+    const { criteria: _omit, ...rest } = first;
+    return { ...rest, noCriteria: true };
+  }
+  return { ...unknown(ambiguousReason), noCriteria: true };
 }
 
 // --- 학적 ---

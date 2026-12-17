@@ -1,8 +1,10 @@
 // 자격요건 판정 엔진의 입출력 타입. Nest·Prisma에 의존하지 않는다.
+import type { PublishedRecord } from './duplicate.js';
 // 입력 형태는 eligibility-schema-v1.md (레코드)와 profile.v1.schema.json (프로필, snake_case).
 
 export type ConditionState = 'met' | 'unmet' | 'unknown' | 'client_side';
-export type JudgmentResult = 'eligible' | 'check_needed' | 'ineligible' | 'needs_client';
+export type JudgmentResult =
+  'eligible' | 'check_needed' | 'ineligible' | 'needs_client';
 
 export interface Evidence {
   quote: string;
@@ -39,17 +41,34 @@ export interface ProfileInput {
   high_school_region?: Region;
   terms?: TermGrade[];
   cumulative?: { gpa?: number; percentile?: number };
-  // receipts 는 중복수혜 판정(4주차) 전까지 "비어 있는지"만 본다 (judge.ts 중복수혜 보호).
-  receipts?: unknown[];
+  receipts?: Receipt[];
+  /** 등록금 (원). 중복수혜 차액 계산용. 없으면 모름. */
+  tuition_krw?: number;
+}
+
+export type Nature = 'tuition' | 'living' | 'mixed' | 'unknown';
+
+/** 학생이 이미 받는 장학금 (프로필 receipts) */
+export interface Receipt {
+  name: string;
+  scholarship_id?: string;
+  term: { year: number; semester: 1 | 2 };
+  nature: Nature;
+  amount_krw?: number;
+  coverage_ratio?: number;
 }
 
 // --- 레코드 (스키마 v1에서 판정에 쓰는 부분) ---
-export type TermSpec = 'prev' | 'prev2' | 'cumulative' | 'each_regular' | 'specific';
+export type TermSpec =
+  'prev' | 'prev2' | 'cumulative' | 'each_regular' | 'specific';
 
 export interface ConditionBase {
   type: string;
   evidence?: Evidence;
-  overrides?: { final_year?: Record<string, unknown>; five_year?: Record<string, unknown> };
+  overrides?: {
+    final_year?: Record<string, unknown>;
+    five_year?: Record<string, unknown>;
+  };
   [key: string]: unknown;
 }
 
@@ -60,12 +79,34 @@ export interface AnyOfCondition {
 
 export type RecordCondition = ConditionBase | AnyOfCondition;
 
+export interface DuplicateRule {
+  type?: string;
+  min_ratio?: number;
+  names?: string[];
+  max_krw?: number;
+  text?: string;
+  evidence?: Evidence;
+}
+
+export interface RecordTrack {
+  name?: string;
+  amount?: { kind?: string; value?: number };
+  nature?: Nature;
+  duplicate_rules?: DuplicateRule[];
+  evidence?: Evidence;
+}
+
 export interface RecordInput {
   notice_type?: string;
   target_term?: { year: number; semester: 1 | 2 };
   track_selection?: 'single' | 'one_of';
-  tracks?: Array<{ name?: string; duplicate_rules?: Array<{ type?: string }> }>;
-  schedule?: Array<{ step?: string; start?: string; end?: string; is_deadline?: boolean }>;
+  tracks?: RecordTrack[];
+  schedule?: Array<{
+    step?: string;
+    start?: string;
+    end?: string;
+    is_deadline?: boolean;
+  }>;
   conditions?: RecordCondition[];
   self_checks?: Array<{ text: string; evidence?: Evidence }>;
   unparsed?: Array<{ text: string; evidence?: Evidence }>;
@@ -93,18 +134,45 @@ export interface ConditionJudgment {
   /** 학생에게 보여줄 한 줄 */
   reason: string;
   evidence: Evidence | null;
-  /** client_side 조건의 기준값. 브라우저가 이 값으로 최종 판정한다. */
+  /** 레코드 조건의 기준값 (evidence 제외, 최종학년·5년제 override 반영). client_side 는 브라우저가 이 값으로 판정한다. */
   criteria?: Record<string, unknown>;
+}
+
+export type DuplicateEffect = 'ok' | 'reduced' | 'conflict' | 'unknown';
+
+export interface DuplicateReason {
+  rule: string;
+  effect: DuplicateEffect;
+  text: string;
+  evidence: Evidence | null;
+}
+
+export interface AffectsExisting {
+  receiptName: string;
+  scholarshipId: string;
+  effect: 'canceled' | 'reduced' | 'unknown';
+  expectedAmountKrw?: number | null;
+  text: string;
+  evidence: Evidence | null;
+}
+
+export interface DuplicateJudgment {
+  result: DuplicateEffect;
+  /** reduced 일 때 예상 금액 (등록금을 모르면 null = "줄어들 수 있음") */
+  expectedAmountKrw?: number | null;
+  /** reduced 일 때 원래 금액 (모르면 null) */
+  originalAmountKrw?: number | null;
+  reasons: DuplicateReason[];
+  affectsExisting: AffectsExisting[];
 }
 
 export interface TrackJudgment {
   track: number;
   name?: string;
   result: JudgmentResult;
-  /** 조건 판정 결과를 서버가 낮춘 사유 (중복수혜 확인 필요) */
+  /** 중복수혜 판정이 이 유형의 result 를 정한 경우(conflict·unknown)의 사유 */
   reason?: string;
-  /** 수혜 이력이 있고 이 유형에 allowed 가 아닌 중복 규칙이 있어 중복수혜 확인이 남음 */
-  duplicatePending: boolean;
+  duplicate: DuplicateJudgment;
 }
 
 export interface Judgment {
@@ -114,15 +182,21 @@ export interface Judgment {
   selfChecks: Array<{ text: string; evidence: Evidence | null }>;
   unparsed: Array<{ text: string; evidence: Evidence | null }>;
   byTrack?: TrackJudgment[];
-  /** result 를 조건 판정보다 낮춘 사유. 없으면 조건 판정 그대로 */
-  resultReason?: string;
-  /** 중복수혜 확인이 남음 (대표 결과 기준). 브라우저가 최종 합성 결과 eligible 이면 check_needed 로 낮춘다. */
-  duplicatePending: boolean;
+  /** 지원하려는 공고 쪽 중복수혜 (대표 유형) */
+  duplicate: DuplicateJudgment;
   deadlinePassed: boolean;
 }
 
-/** JDG-1 목록용 경량 조건: 근거 문장(reason·evidence)을 뺀다. */
-export type ConditionSummary = Pick<ConditionJudgment, 'path' | 'type' | 'state' | 'criteria'>;
+/** JDG-1 목록용 경량 조건: 근거 문장(reason·evidence)을 뺀다. criteria 는 client_side 만. */
+export type ConditionSummary = Pick<
+  ConditionJudgment,
+  'path' | 'type' | 'state' | 'criteria'
+>;
+
+export interface DuplicateSummary {
+  result: DuplicateEffect;
+  affectsExistingCount: number;
+}
 
 /** JDG-1 목록 항목: selfChecks·unparsed 는 개수만, 문장·근거는 JDG-2 에서만 내린다. */
 export interface JudgmentSummary {
@@ -131,8 +205,13 @@ export interface JudgmentSummary {
   conditions: ConditionSummary[];
   selfChecksCount: number;
   unparsedCount: number;
-  byTrack?: Array<Pick<TrackJudgment, 'track' | 'name' | 'result' | 'duplicatePending'>>;
-  duplicatePending: boolean;
+  byTrack?: Array<{
+    track: number;
+    name?: string;
+    result: JudgmentResult;
+    duplicate: DuplicateSummary;
+  }>;
+  duplicate: DuplicateSummary;
   deadlinePassed: boolean;
 }
 
@@ -140,4 +219,8 @@ export interface JudgeContext {
   /** 기준 시각. 나이·마감 판정에 쓴다 (주입 가능한 시계). */
   now: Date;
   departments: DepartmentIndex;
+  /** 이미 받는 장학금(scholarship_id)의 게시 레코드 조회 (양방향 중복수혜). 없으면 조회되지 않는 것으로 본다. */
+  lookup?: (scholarshipId: string) => PublishedRecord | undefined;
+  /** 판정 대상 공고 이름 (상대 공고의 exclude_if_received 비교용) */
+  targetName?: string;
 }
