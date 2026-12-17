@@ -22,6 +22,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:deploy": "prisma migrate deploy",
+    "fixtures:check": "node scripts/fixtures-check.mjs",
     "openapi:export": "nest build && node dist/openapi-export.js",
     "postinstall": "prisma generate"
   },
