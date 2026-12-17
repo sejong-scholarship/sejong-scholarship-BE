@@ -1,17 +1,26 @@
 import { ConfigService } from '@nestjs/config';
 import compression from 'compression';
+import type { NextFunction, Request, Response } from 'express';
 import cookieParser from 'cookie-parser';
 import type { Env } from './config/env.validation.js';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ADMIN_SECURITY } from './admin/admin-security.js';
 import { ADMIN_TOKEN_HEADER } from './admin/admin-token.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
-import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
+import {
+  DocumentBuilder,
+  type OpenAPIObject,
+  SwaggerModule,
+} from '@nestjs/swagger';
+
+const PRIVATE_PATH = /^\/(me|auth|admin)(\/|$)/;
 
 // main.ts · e2e 테스트 · openapi 내보내기가 같은 설정을 쓰도록 한 곳에 둔다.
 export function configureApp(app: INestApplication): void {
   // CORS는 프론트 출처 하나만, 쿠키(refresh) 허용
-  const origin = app.get(ConfigService<Env, true>).get('FR_ORIGIN', { infer: true });
+  const origin = app
+    .get(ConfigService<Env, true>)
+    .get('FR_ORIGIN', { infer: true });
   app.enableCors({
     origin: (
       requestOrigin: string | undefined,
@@ -22,7 +31,9 @@ export function configureApp(app: INestApplication): void {
     exposedHeaders: ['Content-Disposition', 'X-Skipped-Count'],
   });
   // 프록시 뒤에서만 X-Forwarded-For를 믿는다 (IP 기준 요청 제한). 개수로만 지정, true는 쓰지 않는다.
-  const hops = app.get(ConfigService<Env, true>).get('TRUST_PROXY_HOPS', { infer: true });
+  const hops = app
+    .get(ConfigService<Env, true>)
+    .get('TRUST_PROXY_HOPS', { infer: true });
   if (hops > 0) {
     (
       app.getHttpAdapter().getInstance() as {
@@ -30,6 +41,15 @@ export function configureApp(app: INestApplication): void {
       }
     ).set('trust proxy', hops);
   }
+  // 개인 응답(/me · /auth · /admin)은 브라우저·중간 캐시에 남기지 않는다. 에러 응답에도 붙도록 미들웨어로 먼저 단다.
+  // 공개 /scholarships · /health · /docs 는 제외.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (PRIVATE_PATH.test(req.path)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Pragma', 'no-cache');
+    }
+    next();
+  });
   // 목록 판정처럼 큰 JSON 응답을 gzip 으로 줄인다 (1KB 이상, Accept-Encoding 협상)
   app.use(compression());
   app.use(cookieParser());

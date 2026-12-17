@@ -61,7 +61,7 @@ Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는
 
 ## 마감 캘린더 (CAL-1)
 
-`POST /me/calendar.ics` `{scholarshipIds: uuid[] (1~200)}` — Bearer + 재학생 인증. 게시된 공고만 `.ics`(`text/calendar; charset=utf-8`, `attachment; filename="sejong-scholarships.ics"`)로 내리고, 게시되지 않았거나 없는 id는 건너뛴다 (`X-Skipped-Count`). 일정 단계(`end` 있는 것)마다 VEVENT 하나, `is_deadline` 단계에만 알림 2개(3일 전·당일 09:00 KST). 생성기는 외부 라이브러리 없는 순수 함수 `src/calendar/ics.ts`. 계약: docs `tech/api/calendar.md`.
+`POST /me/calendar.ics` `{scholarshipIds: uuid[] (1~200)}` — Bearer + 재학생 인증. 게시된 공고만 `.ics`(`text/calendar; charset=utf-8`, `attachment; filename="sejong-scholarships.ics"`)로 내리고, 게시되지 않았거나 없는 id는 건너뛴다 (`X-Skipped-Count`). 일정 단계(`end` 있는 것)마다 VEVENT 하나(날짜만이면 종일·DTEND 다음날, 시각이 있으면 DTEND 없이 길이 0), `is_deadline` 단계에만 알림 2개(3일 전·당일 09:00 KST). UID는 단계 순서와 무관하게 마감 단계 `{공고id}-deadline@sejong-scholarship`, 그 밖은 `{공고id}-step-{단계명 SHA-1 8자}@…`(같은 이름은 `-2`…)이고 `SEQUENCE`는 공고의 현재 구조화 버전. 줄 접기는 `\x` 이스케이프를 쪼개지 않는다. `/me/*`·`/auth/*`·`/admin/*` 응답(에러 포함)에는 `Cache-Control: no-store`·`Pragma: no-cache`. 생성기는 외부 라이브러리 없는 순수 함수 `src/calendar/ics.ts`. 계약: docs `tech/api/calendar.md`.
 
 ## 개발 DB에 마이그레이션 적용
 
