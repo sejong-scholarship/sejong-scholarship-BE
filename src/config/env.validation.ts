@@ -13,6 +13,8 @@ export interface Env {
   MAIL_MOCK: boolean;
   /** refresh 쿠키에 Secure 속성을 붙일지 (HTTPS 배포 때 true). */
   COOKIE_SECURE: boolean;
+  /** 앞단 프록시(로드밸런서 등) 개수. 0이면 X-Forwarded-For를 믿지 않는다. `true`는 허용하지 않는다. */
+  TRUST_PROXY_HOPS: number;
 }
 
 export const DEFAULT_ALLOWED_EMAIL_DOMAINS = 'sju.ac.kr,sejong.ac.kr';
@@ -71,6 +73,25 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     throw new Error(`FR_ORIGIN이 올바른 http(s) 주소가 아닙니다: ${frRaw}`);
   }
 
+  const hopsRaw = raw.TRUST_PROXY_HOPS;
+  const hops = hopsRaw === undefined || hopsRaw === '' ? 0 : Number(hopsRaw);
+  if (!Number.isInteger(hops) || hops < 0 || hops > 10) {
+    throw new Error('TRUST_PROXY_HOPS는 0 이상의 정수(프록시 개수)여야 합니다 (true 불가)');
+  }
+
+  const mailMock = parseBool(raw.MAIL_MOCK, 'MAIL_MOCK', true);
+  const cookieSecure = parseBool(raw.COOKIE_SECURE, 'COOKIE_SECURE', false);
+  if (raw.NODE_ENV === 'production') {
+    if (mailMock) {
+      throw new Error('운영(NODE_ENV=production)에서는 MAIL_MOCK=true로 시작할 수 없습니다');
+    }
+    if (frOrigin.startsWith('https://') && !cookieSecure) {
+      throw new Error(
+        '운영에서 FR_ORIGIN이 https면 COOKIE_SECURE=true여야 합니다 (refresh 쿠키 Secure)',
+      );
+    }
+  }
+
   return {
     DATABASE_URL: url,
     PORT: port,
@@ -78,7 +99,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     JWT_SECRET: jwtSecret,
     ALLOWED_EMAIL_DOMAINS: domains,
     FR_ORIGIN: frOrigin,
-    MAIL_MOCK: parseBool(raw.MAIL_MOCK, 'MAIL_MOCK', true),
-    COOKIE_SECURE: parseBool(raw.COOKIE_SECURE, 'COOKIE_SECURE', false),
+    MAIL_MOCK: mailMock,
+    COOKIE_SECURE: cookieSecure,
+    TRUST_PROXY_HOPS: hops,
   };
 }

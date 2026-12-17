@@ -134,6 +134,8 @@ model ScholarshipRecord {
   currentFor Notice[] @relation("CurrentRecord")
 
   @@unique([noticeId, version])
+  /// notices (current_record_id, id) 복합 FK의 대상 (마이그레이션 SQL에 직접 작성, 아래 참고)
+  @@unique([id, noticeId])
   @@map("scholarship_records")
 }
 
@@ -155,12 +157,14 @@ model User {
 }
 
 model EmailVerification {
-  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  tokenHash String    @unique @map("token_hash")
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
-  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// 이 가입 요청의 비밀번호 argon2 해시. 인증 시 users.password_hash로 적용 (미인증 계정 선점 방지). 옛 행은 null.
+  passwordHash String?   @map("password_hash")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -169,13 +173,15 @@ model EmailVerification {
 }
 
 model RefreshToken {
-  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  tokenHash String    @unique @map("token_hash")
-  familyId  String    @map("family_id") @db.Uuid
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  familyId   String    @map("family_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  /// 회전으로 교체된 시각. 교체 직후 짧은 시간 안의 재사용은 동시 요청으로 본다 (revoked_at은 교체 때도 같이 기록).
+  replacedAt DateTime? @map("replaced_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

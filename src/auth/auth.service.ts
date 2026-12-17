@@ -10,12 +10,37 @@ import { MAIL_SENDER, type MailSender } from '../mail/mail-sender.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isAllowedDomain, normalizeEmail } from './email.js';
 import { hashPassword, passwordProblem, verifyPassword } from './password.js';
-import { LOGIN_RULE, MAIL_EMAIL_RULE, MAIL_IP_RULE, RateLimiter } from './rate-limiter.js';
+import {
+  LOGIN_IP_RULE,
+  LOGIN_RULE,
+  MAIL_EMAIL_RULE,
+  MAIL_IP_RULE,
+  RateLimiter,
+} from './rate-limiter.js';
 import { generateToken, hashToken } from './tokens.js';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const REFRESH_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+// 교체 직후 이 시간 안에 같은 토큰이 다시 오면 동시 요청(브라우저 탭 등)으로 본다
+export const REFRESH_GRACE_MS = 10_000;
+
+// 정상 동시 요청에서 진 쪽: 401이지만 브라우저에는 승자가 받은 새 쿠키가 있으므로 쿠키를 지우지 않는다.
+export class RefreshRaceLostException extends ApiException {
+  constructor() {
+    super(401, 'REFRESH_INVALID', '다시 로그인해 주세요');
+  }
+}
+
+type DbClient = Prisma.TransactionClient;
+interface RefreshRow {
+  id: string;
+  user_id: string;
+  family_id: string;
+  expires_at: Date;
+  revoked_at: Date | null;
+  replaced_at: Date | null;
+}
 
 export interface IssuedTokens {
   accessToken: string;
@@ -52,22 +77,30 @@ export class AuthService {
     }
     this.limitMail(email, ip);
 
-    // 새 계정이든 기존 계정이든 같은 시간이 걸리도록 항상 해시한다
+    // 모든 분기에서 가장 먼저 같은 비용의 해시를 한다 (응답 시간으로 계정 존재를 알 수 없게)
     const passwordHash = await hashPassword(password);
     const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      // 미인증이면 인증 메일만 다시, 인증된 계정이면 아무것도 하지 않는다 (비밀번호도 바꾸지 않음)
-      if (!existing.emailVerifiedAt) await this.sendVerification(existing);
+    if (existing?.emailVerifiedAt || existing?.deletedAt) {
+      // 인증된 계정: 아무것도 바꾸지 않고, 다른 분기와 비슷한 DB 작업량만 맞춘다
+      await this.padWork(2);
       return;
     }
-    let user: User;
-    try {
-      user = await this.prisma.user.create({ data: { email, passwordHash } });
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return; // 동시 가입
-      throw e;
+    let user = existing;
+    if (!user) {
+      try {
+        user = await this.prisma.user.create({ data: { email, passwordHash } });
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+          await this.padWork(1);
+          return; // 동시 가입
+        }
+        throw e;
+      }
+    } else {
+      await this.padWork(1);
     }
-    await this.sendVerification(user);
+    // 이 요청의 비밀번호 해시는 이 요청의 인증 링크에만 묶인다. 예전 링크(선점자 요청)는 무효화.
+    await this.sendVerification(user, passwordHash, true);
   }
 
   // AUTH-2. 없음·만료·사용됨을 구분하지 않는다.
@@ -87,7 +120,11 @@ export class AuthService {
       if (count !== 1) throw tokenInvalid();
       await tx.user.updateMany({
         where: { id: row.userId, emailVerifiedAt: null },
-        data: { emailVerifiedAt: now },
+        // 가입 요청 때 받은 비밀번호를 이 시점에 적용 (옛 행은 null → 그대로)
+        data: {
+          emailVerifiedAt: now,
+          ...(row.passwordHash ? { passwordHash: row.passwordHash } : {}),
+        },
       });
     });
   }
@@ -99,13 +136,28 @@ export class AuthService {
     const user = await this.prisma.user.findFirst({
       where: { email, emailVerifiedAt: null, deletedAt: null },
     });
-    if (user) await this.sendVerification(user);
+    if (user) {
+      // 가장 최근 가입 요청의 비밀번호 해시를 이어 받는다 (재발송 링크가 선점자 비밀번호를 적용하지 않게)
+      const latest = await this.prisma.emailVerification.findFirst({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'desc' },
+      });
+      await this.sendVerification(user, latest?.passwordHash ?? null, false);
+    } else {
+      // 없는 계정도 같은 종류의 작업을 한다 (토큰 생성·해시, 조회, 쓰기 자리)
+      hashToken(generateToken());
+      await this.padWork(2);
+    }
   }
 
   // AUTH-4
   async login(rawEmail: string, password: string, ip: string): Promise<IssuedTokens> {
     const email = normalizeEmail(rawEmail);
-    this.limiter.consume([{ key: `login:${email}|${ip}`, rule: LOGIN_RULE }]);
+    // 해시 검증(argon2) 전에 소비: IP 단독 + 이메일·IP 조합
+    this.limiter.consume([
+      { key: `login:ip:${ip}`, rule: LOGIN_IP_RULE },
+      { key: `login:${email}|${ip}`, rule: LOGIN_RULE },
+    ]);
     const user = await this.prisma.user.findFirst({
       where: { email, deletedAt: null },
     });
@@ -120,36 +172,44 @@ export class AuthService {
     if (!user.emailVerifiedAt) {
       throw new ApiException(403, 'EMAIL_NOT_VERIFIED', '메일 인증을 먼저 완료해 주세요');
     }
-    return this.issue(user.id, randomUUID());
+    return this.issue(this.prisma, user.id, randomUUID());
   }
 
-  // AUTH-5. 사용할 때마다 교체. 이미 교체·폐기된 토큰이 오면 같은 family를 모두 폐기.
+  // AUTH-5. 사용할 때마다 교체. 회전과 새 토큰 발급은 한 트랜잭션, 이전 토큰 행은 FOR UPDATE로 잠가 직렬화.
+  // 교체된 토큰이 교체 후 REFRESH_GRACE_MS 안에 다시 오면 동시 요청이므로 401만 (family 유지),
+  // 그 뒤의 재사용이면 같은 family를 모두 폐기한다.
   async refresh(refreshToken: string | undefined): Promise<IssuedTokens> {
     if (!refreshToken) throw refreshInvalid();
     const now = this.clock.now();
-    const row = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash: hashToken(refreshToken) },
-      include: { user: true },
-    });
-    if (!row) throw refreshInvalid();
-    if (row.revokedAt) {
-      await this.revokeFamily(row.familyId, now);
-      this.logger.warn(`refresh 재사용 감지: user=${row.userId} family=${row.familyId}`);
-      throw refreshInvalid();
-    }
-    if (row.expiresAt <= now || row.user.deletedAt || !row.user.emailVerifiedAt) {
-      throw refreshInvalid();
-    }
-    const { count } = await this.prisma.refreshToken.updateMany({
-      where: { id: row.id, revokedAt: null },
-      data: { revokedAt: now },
-    });
-    if (count !== 1) {
-      // 동시에 같은 토큰이 두 번 쓰임 → 재사용으로 본다
-      await this.revokeFamily(row.familyId, now);
-      throw refreshInvalid();
-    }
-    return this.issue(row.userId, row.familyId);
+    const outcome = await this.prisma.$transaction(
+      async (tx): Promise<{ tokens: IssuedTokens } | { fail: 'invalid' | 'race' | 'reuse' }> => {
+        const rows = await tx.$queryRaw<RefreshRow[]>`
+          SELECT id, user_id, family_id, expires_at, revoked_at, replaced_at
+          FROM refresh_tokens WHERE token_hash = ${hashToken(refreshToken)} FOR UPDATE`;
+        const row = rows[0];
+        if (!row) return { fail: 'invalid' };
+        if (row.replaced_at && now.getTime() - row.replaced_at.getTime() <= REFRESH_GRACE_MS) {
+          return { fail: 'race' };
+        }
+        if (row.revoked_at) {
+          await this.revokeFamily(tx, row.family_id, now);
+          this.logger.warn(`refresh 재사용 감지: user=${row.user_id} family=${row.family_id}`);
+          return { fail: 'reuse' };
+        }
+        const user = await tx.user.findUnique({ where: { id: row.user_id } });
+        if (row.expires_at <= now || !user || user.deletedAt || !user.emailVerifiedAt) {
+          return { fail: 'invalid' };
+        }
+        await tx.refreshToken.update({
+          where: { id: row.id },
+          data: { revokedAt: now, replacedAt: now },
+        });
+        return { tokens: await this.issue(tx, row.user_id, row.family_id) };
+      },
+    );
+    if ('tokens' in outcome) return outcome.tokens;
+    if (outcome.fail === 'race') throw new RefreshRaceLostException();
+    throw refreshInvalid();
   }
 
   // AUTH-6. 토큰이 없거나 모르는 값이어도 성공으로 취급.
@@ -158,7 +218,7 @@ export class AuthService {
     const row = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashToken(refreshToken) },
     });
-    if (row) await this.revokeFamily(row.familyId, this.clock.now());
+    if (row) await this.revokeFamily(this.prisma, row.familyId, this.clock.now());
   }
 
   private limitMail(email: string, ip: string): void {
@@ -168,32 +228,53 @@ export class AuthService {
     ]);
   }
 
-  private async sendVerification(user: User): Promise<void> {
+  // 인증 행을 만들고 메일은 응답을 기다리게 하지 않고 보낸다 (발송 지연·실패가 계정 존재 여부를 드러내지 않게).
+  private async sendVerification(
+    user: User,
+    passwordHash: string | null,
+    supersedeOlder: boolean,
+  ): Promise<void> {
     const token = generateToken();
     const now = this.clock.now();
+    if (supersedeOlder) {
+      await this.prisma.emailVerification.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: now },
+      });
+    }
     await this.prisma.emailVerification.create({
       data: {
         userId: user.id,
         tokenHash: hashToken(token),
         expiresAt: new Date(now.getTime() + VERIFICATION_TTL_MS),
+        passwordHash,
       },
     });
     const origin = this.config.get('FR_ORIGIN', { infer: true });
-    try {
-      await this.mail.sendVerification(
-        user.email,
-        `${origin}/verify-email?token=${encodeURIComponent(token)}`,
-      );
-    } catch (e) {
-      // 발송 실패가 계정 존재 여부를 드러내는 응답 차이가 되면 안 된다 — 로그만
-      this.logger.error(`인증 메일 발송 실패: ${e instanceof Error ? e.message : String(e)}`);
-    }
+    const link = `${origin}/verify-email?token=${encodeURIComponent(token)}`;
+    void (async () => {
+      try {
+        await this.mail.sendVerification(user.email, link);
+      } catch (e) {
+        // 링크·토큰은 로그에 남기지 않는다
+        this.logger.error(`인증 메일 발송 실패: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    })();
   }
 
-  private async issue(userId: string, familyId: string): Promise<IssuedTokens> {
+  // 분기마다 DB 왕복 횟수를 비슷하게 맞추는 자리 채우기
+  private async padWork(times: number): Promise<void> {
+    for (let i = 0; i < times; i++) await this.prisma.$queryRaw`SELECT 1`;
+  }
+
+  private async issue(
+    db: DbClient | PrismaService,
+    userId: string,
+    familyId: string,
+  ): Promise<IssuedTokens> {
     const now = this.clock.now();
     const refreshToken = generateToken();
-    await this.prisma.refreshToken.create({
+    await db.refreshToken.create({
       data: {
         userId,
         familyId,
@@ -208,8 +289,12 @@ export class AuthService {
     return { accessToken, expiresIn: ACCESS_TOKEN_TTL_SECONDS, refreshToken };
   }
 
-  private async revokeFamily(familyId: string, now: Date): Promise<void> {
-    await this.prisma.refreshToken.updateMany({
+  private async revokeFamily(
+    db: DbClient | PrismaService,
+    familyId: string,
+    now: Date,
+  ): Promise<void> {
+    await db.refreshToken.updateMany({
       where: { familyId, revokedAt: null },
       data: { revokedAt: now },
     });

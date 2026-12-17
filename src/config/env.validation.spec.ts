@@ -15,6 +15,7 @@ describe('validateEnv', () => {
       FR_ORIGIN: 'http://localhost:5173',
       MAIL_MOCK: true,
       COOKIE_SECURE: false,
+      TRUST_PROXY_HOPS: 0,
     });
   });
 
@@ -80,5 +81,40 @@ describe('validateEnv — 학생 인증', () => {
     expect(validateEnv({ ...BASE, MAIL_MOCK: 'false' }).MAIL_MOCK).toBe(false);
     expect(validateEnv({ ...BASE, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
     expect(() => validateEnv({ ...BASE, MAIL_MOCK: 'yes' })).toThrow(/MAIL_MOCK/);
+  });
+});
+
+describe('validateEnv — TRUST_PROXY_HOPS', () => {
+  it('기본 0, 정수는 그대로', () => {
+    expect(validateEnv(BASE).TRUST_PROXY_HOPS).toBe(0);
+    expect(validateEnv({ ...BASE, TRUST_PROXY_HOPS: '2' }).TRUST_PROXY_HOPS).toBe(2);
+  });
+
+  it.each(['true', '-1', '1.5', 'abc'])('%s는 거부 (true 금지)', (v) => {
+    expect(() => validateEnv({ ...BASE, TRUST_PROXY_HOPS: v })).toThrow(/TRUST_PROXY_HOPS/);
+  });
+});
+
+describe('validateEnv — 운영 위험 기본값', () => {
+  const PROD = { ...BASE, NODE_ENV: 'production' };
+
+  it('production에서 MAIL_MOCK=true면 시작 거부', () => {
+    expect(() => validateEnv({ ...PROD, MAIL_MOCK: 'true' })).toThrow(/MAIL_MOCK/);
+    expect(() => validateEnv(PROD)).toThrow(/MAIL_MOCK/); // 기본값도 true
+  });
+
+  it('production에서 FR_ORIGIN이 https인데 COOKIE_SECURE=false면 시작 거부', () => {
+    const base = {
+      ...PROD,
+      MAIL_MOCK: 'false',
+      FR_ORIGIN: 'https://scholar.example.com',
+    };
+    expect(() => validateEnv({ ...base, COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
+    expect(() => validateEnv(base)).toThrow(/COOKIE_SECURE/);
+    expect(validateEnv({ ...base, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
+  });
+
+  it('production이 아니면 막지 않는다', () => {
+    expect(() => validateEnv({ ...BASE, NODE_ENV: 'development' })).not.toThrow();
   });
 });

@@ -342,6 +342,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "RATE_LIMITED (사용자당 10분 10회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -467,6 +477,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000,
               "default": 1,
               "type": "number"
             }
@@ -1053,6 +1064,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 1000,
               "default": 1,
               "type": "number"
             }

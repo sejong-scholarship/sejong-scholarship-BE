@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { CLOCK } from '../src/common/clock.js';
 import { RateLimiter } from '../src/auth/rate-limiter.js';
 import { MAIL_SENDER, type MailSender } from '../src/mail/mail-sender.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -19,6 +20,10 @@ export interface TestContext {
   prisma: PrismaService;
   limiter: RateLimiter;
   mails: SentMail[];
+  /** 시계를 앞으로 돌린다 (ms). 앱 전체가 쓰는 CLOCK이 이 값만큼 앞선다. */
+  clock: { offsetMs: number };
+  /** 메일 발송 mock이 걸리는 시간 (ms) */
+  mailDelay: { ms: number; fail: boolean };
   api: () => ReturnType<typeof request>;
 }
 
@@ -26,19 +31,24 @@ export interface TestContext {
 export async function createTestApp(): Promise<TestContext> {
   expect(process.env.DATABASE_URL).toMatch(/_test\b/);
   const mails: SentMail[] = [];
+  const clock = { offsetMs: 0 };
+  const mailDelay = { ms: 0, fail: false };
   const capture: MailSender = {
-    sendVerification(to, link) {
+    async sendVerification(to, link) {
       mails.push({
         to,
         link,
         token: new URL(link).searchParams.get('token') as string,
       });
-      return Promise.resolve();
+      if (mailDelay.ms > 0) await new Promise((r) => setTimeout(r, mailDelay.ms));
+      if (mailDelay.fail) throw new Error('smtp down');
     },
   };
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MAIL_SENDER)
     .useValue(capture)
+    .overrideProvider(CLOCK)
+    .useValue({ now: () => new Date(Date.now() + clock.offsetMs) })
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);
@@ -48,6 +58,8 @@ export async function createTestApp(): Promise<TestContext> {
     prisma: app.get(PrismaService),
     limiter: app.get(RateLimiter),
     mails,
+    clock,
+    mailDelay,
     api: () => request(app.getHttpServer()),
   };
 }
@@ -87,5 +99,8 @@ export function refreshCookieOf(setCookie: string[] | string | undefined): strin
 export async function cleanUsers(ctx: TestContext): Promise<void> {
   await ctx.prisma.user.deleteMany();
   ctx.mails.length = 0;
+  ctx.clock.offsetMs = 0;
+  ctx.mailDelay.ms = 0;
+  ctx.mailDelay.fail = false;
   ctx.limiter.reset();
 }

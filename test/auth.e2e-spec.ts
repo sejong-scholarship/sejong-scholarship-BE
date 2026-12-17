@@ -239,7 +239,8 @@ describe('Auth (e2e)', () => {
       const { cookie } = await registerAndLogin(ctx, EMAIL);
       const rotated = await ctx.api().post('/auth/refresh').set('Cookie', cookie).expect(200);
       const next = refreshCookieOf(rotated.headers['set-cookie']);
-      // 재사용
+      // 재사용 (교체 후 10초가 지난 뒤)
+      ctx.clock.offsetMs = 11_000;
       const reuse = await ctx.api().post('/auth/refresh').set('Cookie', cookie).expect(401);
       expect(reuse.body.code).toBe('REFRESH_INVALID');
       // 정상이던 새 토큰도 폐기됨
@@ -259,6 +260,7 @@ describe('Auth (e2e)', () => {
         .expect(200);
       const otherCookie = refreshCookieOf(other.headers['set-cookie']);
       await ctx.api().post('/auth/refresh').set('Cookie', a.cookie).expect(200);
+      ctx.clock.offsetMs = 11_000;
       await ctx.api().post('/auth/refresh').set('Cookie', a.cookie).expect(401);
       await ctx.api().post('/auth/refresh').set('Cookie', otherCookie).expect(200);
     });

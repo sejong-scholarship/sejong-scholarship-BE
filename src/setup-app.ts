@@ -18,6 +18,15 @@ export function configureApp(app: INestApplication): void {
     ) => callback(null, requestOrigin === origin ? origin : false),
     credentials: true,
   });
+  // 프록시 뒤에서만 X-Forwarded-For를 믿는다 (IP 기준 요청 제한). 개수로만 지정, true는 쓰지 않는다.
+  const hops = app.get(ConfigService<Env, true>).get('TRUST_PROXY_HOPS', { infer: true });
+  if (hops > 0) {
+    (
+      app.getHttpAdapter().getInstance() as {
+        set(name: string, value: unknown): void;
+      }
+    ).set('trust proxy', hops);
+  }
   app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({

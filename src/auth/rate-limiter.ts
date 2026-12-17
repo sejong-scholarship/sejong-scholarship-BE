@@ -13,6 +13,9 @@ export interface RateRule {
 export const MAIL_EMAIL_RULE: RateRule = { limit: 1, windowMs: 60_000 };
 export const MAIL_IP_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 export const LOGIN_RULE: RateRule = { limit: 10, windowMs: 600_000 };
+// 로그인: IP 단독 (이메일을 바꿔 가며 시도하는 공격 방어), 탈퇴 비밀번호 확인: 사용자당
+export const LOGIN_IP_RULE: RateRule = { limit: 50, windowMs: 600_000 };
+export const DELETE_ME_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 
 // 프로세스 메모리 슬라이딩 윈도우. 서버가 여러 대가 되면 공유 저장소(Redis 등)로 바꿔야 한다.
 @Injectable()

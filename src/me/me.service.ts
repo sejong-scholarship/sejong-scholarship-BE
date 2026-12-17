@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type Prisma } from '@prisma/client';
+import { DELETE_ME_RULE, RateLimiter } from '../auth/rate-limiter.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { ApiException } from '../common/api-exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -8,7 +9,10 @@ import { validateProfile } from './profile-validator.js';
 
 @Injectable()
 export class MeService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly limiter: RateLimiter,
+  ) {}
 
   async get(userId: string): Promise<MeDto> {
     const user = await this.prisma.user.findUniqueOrThrow({
@@ -40,6 +44,8 @@ export class MeService {
 
   // 탈퇴: 개인정보는 즉시 삭제 (프로필·토큰 삭제, 이메일 치환). 계정 행은 deleted_at으로 남긴다.
   async delete(userId: string, password: string): Promise<void> {
+    // 비밀번호 대입 방어: 해시 검증 전에 사용자별로 제한
+    this.limiter.consume([{ key: `me:delete:${userId}`, rule: DELETE_ME_RULE }]);
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
     });

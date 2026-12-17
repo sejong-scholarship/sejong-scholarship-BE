@@ -22,7 +22,7 @@ import {
   SignupDto,
   VerifyEmailDto,
 } from './auth.dto.js';
-import { AuthService } from './auth.service.js';
+import { AuthService, RefreshRaceLostException } from './auth.service.js';
 import { clearRefreshCookie, REFRESH_COOKIE, setRefreshCookie } from './refresh-cookie.js';
 
 const ACCEPTED: AcceptedDto = {
@@ -122,7 +122,8 @@ export class AuthController {
       setRefreshCookie(res, tokens.refreshToken, this.secure());
       return { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
     } catch (e) {
-      clearRefreshCookie(res, this.secure());
+      // 동시 요청에서 진 쪽은 쿠키를 지우지 않는다 (승자가 받은 새 쿠키가 브라우저에 있다)
+      if (!(e instanceof RefreshRaceLostException)) clearRefreshCookie(res, this.secure());
       throw e;
     }
   }

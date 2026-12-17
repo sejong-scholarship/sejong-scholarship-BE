@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { Notice, ScholarshipRecord } from '@prisma/client';
+import type { Notice, Prisma, ScholarshipRecord } from '@prisma/client';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { isUuid } from '../common/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -12,6 +12,16 @@ import type {
 } from './scholarships.dto.js';
 
 type Published = Notice & { currentRecord: ScholarshipRecord };
+// 목록에 필요한 컬럼만 (본문·첨부는 상세에서만)
+const LIST_SELECT = {
+  id: true,
+  title: true,
+  organization: true,
+  url: true,
+  postedAt: true,
+  currentRecord: { select: { record: true } },
+} satisfies Prisma.NoticeSelect;
+type ListRow = Prisma.NoticeGetPayload<{ select: typeof LIST_SELECT }>;
 type Item = {
   summary: ScholarshipSummaryDto;
   deadline: Date | null;
@@ -36,8 +46,8 @@ export class ScholarshipsService {
   async list(query: ListScholarshipsQueryDto): Promise<ScholarshipListDto> {
     const rows = (await this.prisma.notice.findMany({
       where: PUBLISHED,
-      include: { currentRecord: true },
-    })) as Published[];
+      select: LIST_SELECT,
+    })) as unknown as ListRow[];
     const now = this.clock.now();
 
     const items = rows
@@ -77,8 +87,8 @@ export class ScholarshipsService {
   }
 }
 
-function toItem(row: Published): Item {
-  const record = row.currentRecord.record as {
+function toItem(row: ListRow | Published): Item {
+  const record = (row.currentRecord as { record: unknown }).record as {
     name?: string;
     organization?: string;
     category?: string;

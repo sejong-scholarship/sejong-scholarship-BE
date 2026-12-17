@@ -86,6 +86,40 @@ describe('Scholarships (e2e)', () => {
   const names = (body: { items: Array<{ name: string }> }) => body.items.map((i) => i.name);
 
   describe('SCH-1 목록', () => {
+    it('page가 1000을 넘으면 400', async () => {
+      await ctx.api().get('/scholarships?page=1001').expect(400);
+      await ctx.api().get('/scholarships?page=1000').expect(200);
+    });
+
+    it('목록 조회는 필요한 컬럼만 읽는다 (본문·첨부 제외)', async () => {
+      await seed({ name: 'A' });
+      const spy = vi.spyOn(ctx.prisma.notice, 'findMany');
+      await ctx.api().get('/scholarships').expect(200);
+      const args = spy.mock.calls[0][0] as {
+        select?: Record<string, unknown>;
+        include?: unknown;
+      };
+      spy.mockRestore();
+      expect(args.include).toBeUndefined();
+      expect(Object.keys(args.select ?? {}).sort()).toEqual(
+        ['currentRecord', 'id', 'organization', 'postedAt', 'title', 'url'].sort(),
+      );
+    });
+
+    it('notices.current_record_id는 같은 공고의 레코드만 가리킬 수 있다 (DB 제약)', async () => {
+      const a = await seed({ name: 'A' });
+      const b = await seed({ name: 'B' });
+      const recB = await ctx.prisma.scholarshipRecord.findFirstOrThrow({
+        where: { noticeId: b.id },
+      });
+      await expect(
+        ctx.prisma.notice.update({
+          where: { id: a.id },
+          data: { currentRecordId: recB.id },
+        }),
+      ).rejects.toThrow();
+    });
+
     it('인증 없이 조회, published이고 레코드가 있는 공고만', async () => {
       await seed({ name: '게시' });
       await seed({ name: '숨김', status: 'hidden' });
