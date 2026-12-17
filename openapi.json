@@ -619,6 +619,112 @@
         ]
       }
     },
+    "/me/judgments": {
+      "get": {
+        "description": "소득분위·특수자격은 서버가 모르므로 `client_side` 조건으로 남기고 `criteria`(기준값)를 함께 내린다. 중복수혜는 4주차.",
+        "operationId": "JudgmentsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgmentListDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PROFILE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "JDG-1 게시 공고 전체에 대한 내 맞춤 판정 (서버 저장 프로필 기준)",
+        "tags": [
+          "judgments"
+        ]
+      }
+    },
+    "/me/judgments/{scholarshipId}": {
+      "get": {
+        "operationId": "JudgmentsController_get",
+        "parameters": [
+          {
+            "name": "scholarshipId",
+            "required": true,
+            "in": "path",
+            "description": "notices.id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgmentDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PROFILE_NOT_FOUND · NOT_FOUND (게시되지 않았거나 없는 공고)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "JDG-2 공고 하나에 대한 내 맞춤 판정",
+        "tags": [
+          "judgments"
+        ]
+      }
+    },
     "/admin/session": {
       "get": {
         "operationId": "AdminSessionController_check",
@@ -1716,6 +1822,197 @@
           "record",
           "bodyText",
           "attachments"
+        ]
+      },
+      "EvidenceDto": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "string",
+            "description": "공고 원문의 정확한 부분 문자열"
+          },
+          "source_field": {
+            "type": "string",
+            "description": "출처 필드 (body · 첨부파일명 · CSV 컬럼명)"
+          }
+        },
+        "required": [
+          "quote"
+        ]
+      },
+      "ConditionJudgmentDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "example": "conditions[3].any_of[0][1]"
+          },
+          "type": {
+            "type": "string",
+            "example": "gpa",
+            "description": "조건 타입. OR 묶음 자체는 any_of"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "met",
+              "unmet",
+              "unknown",
+              "client_side"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "example": "직전학기(2026-1) 평점 3.2 < 기준 3.5",
+            "description": "학생용 한 줄 사유"
+          },
+          "evidence": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceDto"
+              }
+            ]
+          },
+          "criteria": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "client_side 조건의 기준값. income: {basis, max}, special_status: {any_of}. 브라우저가 이 값으로 최종 판정한다. (계약 추가 필드)",
+            "example": {
+              "basis": "kosaf_bracket",
+              "max": 8
+            }
+          }
+        },
+        "required": [
+          "path",
+          "type",
+          "state",
+          "reason",
+          "evidence"
+        ]
+      },
+      "TextWithEvidenceDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "evidence": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "evidence"
+        ]
+      },
+      "TrackJudgmentDto": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "type": "number",
+            "description": "tracks 배열 인덱스"
+          },
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "check_needed",
+              "ineligible",
+              "needs_client"
+            ]
+          }
+        },
+        "required": [
+          "track",
+          "result"
+        ]
+      },
+      "JudgmentDto": {
+        "type": "object",
+        "properties": {
+          "scholarshipId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "notices.id"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "check_needed",
+              "ineligible",
+              "needs_client"
+            ],
+            "description": "needs_client = client_side 조건이 남아 브라우저가 최종 판정"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConditionJudgmentDto"
+            }
+          },
+          "selfChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextWithEvidenceDto"
+            }
+          },
+          "unparsed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextWithEvidenceDto"
+            }
+          },
+          "byTrack": {
+            "description": "track_selection = one_of 일 때만",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackJudgmentDto"
+            }
+          },
+          "deadlinePassed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scholarshipId",
+          "result",
+          "conditions",
+          "selfChecks",
+          "unparsed",
+          "deadlinePassed"
+        ]
+      },
+      "JudgmentListDto": {
+        "type": "object",
+        "properties": {
+          "profileUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "판정에 쓴 프로필의 마지막 저장 시각"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgmentDto"
+            }
+          }
+        },
+        "required": [
+          "profileUpdatedAt",
+          "items"
         ]
       },
       "CollectionOptionsDto": {

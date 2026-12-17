@@ -4,6 +4,7 @@ import { AdminModule } from './admin/admin.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
+import { JudgmentsModule } from './judgments/judgments.module.js';
 import { MeModule } from './me/me.module.js';
 import { ScholarshipsModule } from './scholarships/scholarships.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -16,6 +17,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     MeModule,
     ScholarshipsModule,
+    JudgmentsModule,
     AdminModule,
   ],
 })
