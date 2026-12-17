@@ -7,6 +7,7 @@ import { MailModule } from '../mail/mail.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { StudentVerifiedGuard } from './student-verified.guard.js';
 import { RateLimiter } from './rate-limiter.js';
 
 // 학생 인증 (ADR-007). JwtAuthGuard·JwtService는 /me 등 다른 모듈이 쓴다.
@@ -22,7 +23,13 @@ import { RateLimiter } from './rate-limiter.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, RateLimiter, JwtAuthGuard, { provide: CLOCK, useValue: systemClock }],
-  exports: [JwtAuthGuard, JwtModule, RateLimiter, CLOCK],
+  providers: [
+    AuthService,
+    RateLimiter,
+    JwtAuthGuard,
+    StudentVerifiedGuard,
+    { provide: CLOCK, useValue: systemClock },
+  ],
+  exports: [JwtAuthGuard, StudentVerifiedGuard, JwtModule, RateLimiter, CLOCK],
 })
 export class AuthModule {}

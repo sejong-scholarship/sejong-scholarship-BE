@@ -6,6 +6,13 @@ import { AppModule } from '../src/app.module.js';
 import { CLOCK } from '../src/common/clock.js';
 import { RateLimiter } from '../src/auth/rate-limiter.js';
 import { MAIL_SENDER, type MailSender } from '../src/mail/mail-sender.js';
+import {
+  PORTAL_AUTHENTICATOR,
+  PortalAuthError,
+  type PortalAuthenticator,
+  type PortalProfile,
+} from '../src/student-verification/portal-authenticator.js';
+import { PortalGuard } from '../src/student-verification/portal-guard.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { configureApp } from '../src/setup-app.js';
 
@@ -15,10 +22,38 @@ export interface SentMail {
   token: string;
 }
 
+// 포털 가짜. 실제 포털에는 절대 요청하지 않는다. 호출 인자를 calls에 모은다.
+export class FakePortal implements PortalAuthenticator {
+  calls: Array<{ studentId: string; password: string }> = [];
+  // studentId를 생략하면 입력받은 학번을 그대로 돌려준다 (포털이 같은 학번을 돌려주는 정상 경우)
+  result:
+    | (Omit<PortalProfile, 'studentId'> & { studentId?: string })
+    | PortalAuthError
+    | Error = {
+    major: '컴퓨터공학과',
+    grade: '3학년',
+    status: '재학',
+  };
+
+  authenticate(studentId: string, password: string): Promise<PortalProfile> {
+    this.calls.push({ studentId, password });
+    return this.result instanceof Error
+      ? Promise.reject(this.result)
+      : Promise.resolve({ studentId, ...this.result });
+  }
+
+  reset(): void {
+    this.calls = [];
+    this.result = { major: '컴퓨터공학과', grade: '3학년', status: '재학' };
+  }
+}
+
 export interface TestContext {
+  portal: FakePortal;
   app: INestApplication<App>;
   prisma: PrismaService;
   limiter: RateLimiter;
+  guard: PortalGuard;
   mails: SentMail[];
   /** 시계를 앞으로 돌린다 (ms). 앱 전체가 쓰는 CLOCK이 이 값만큼 앞선다. */
   clock: { offsetMs: number };
@@ -33,6 +68,7 @@ export async function createTestApp(): Promise<TestContext> {
   const mails: SentMail[] = [];
   const clock = { offsetMs: 0 };
   const mailDelay = { ms: 0, fail: false };
+  const portal = new FakePortal();
   const capture: MailSender = {
     async sendVerification(to, link) {
       mails.push({
@@ -40,13 +76,16 @@ export async function createTestApp(): Promise<TestContext> {
         link,
         token: new URL(link).searchParams.get('token') as string,
       });
-      if (mailDelay.ms > 0) await new Promise((r) => setTimeout(r, mailDelay.ms));
+      if (mailDelay.ms > 0)
+        await new Promise((r) => setTimeout(r, mailDelay.ms));
       if (mailDelay.fail) throw new Error('smtp down');
     },
   };
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MAIL_SENDER)
     .useValue(capture)
+    .overrideProvider(PORTAL_AUTHENTICATOR)
+    .useValue(portal)
     .overrideProvider(CLOCK)
     .useValue({ now: () => new Date(Date.now() + clock.offsetMs) })
     .compile();
@@ -54,9 +93,11 @@ export async function createTestApp(): Promise<TestContext> {
   configureApp(app);
   await app.init();
   return {
+    portal,
     app,
     prisma: app.get(PrismaService),
     limiter: app.get(RateLimiter),
+    guard: app.get(PortalGuard),
     mails,
     clock,
     mailDelay,
@@ -71,16 +112,29 @@ export async function registerAndLogin(
   ctx: TestContext,
   email: string,
   password = PASSWORD,
+  // 기본은 재학생 인증까지 마친 계정 (프로필·판정 테스트용). 인증 전 계정은 false.
+  verified = true,
 ): Promise<{ accessToken: string; cookie: string; userId: string }> {
   await ctx.api().post('/auth/signup').send({ email, password }).expect(202);
-  const mail = [...ctx.mails].reverse().find((m) => m.to === email.toLowerCase());
+  const mail = [...ctx.mails]
+    .reverse()
+    .find((m) => m.to === email.toLowerCase());
   if (!mail) throw new Error('인증 메일이 없다');
-  await ctx.api().post('/auth/verify-email').send({ token: mail.token }).expect(204);
-  const res = await ctx.api().post('/auth/login').send({ email, password }).expect(200);
+  await ctx
+    .api()
+    .post('/auth/verify-email')
+    .send({ token: mail.token })
+    .expect(204);
+  const res = await ctx
+    .api()
+    .post('/auth/login')
+    .send({ email, password })
+    .expect(200);
   const cookie = refreshCookieOf(res.headers['set-cookie']);
   const user = await ctx.prisma.user.findUniqueOrThrow({
     where: { email: email.toLowerCase() },
   });
+  if (verified) await markStudentVerified(ctx, user.id);
   return {
     accessToken: res.body.accessToken as string,
     cookie,
@@ -88,9 +142,29 @@ export async function registerAndLogin(
   };
 }
 
+export async function markStudentVerified(
+  ctx: TestContext,
+  userId: string,
+): Promise<void> {
+  await ctx.prisma.user.update({
+    where: { id: userId },
+    data: {
+      studentVerifiedAt: new Date(),
+      studentVerificationMethod: 'sju_email',
+      sjuEmail: `verified-${userId}@sju.ac.kr`,
+    },
+  });
+}
+
 // set-cookie 헤더에서 `sjs_refresh=...` 부분만 (요청 Cookie 헤더용)
-export function refreshCookieOf(setCookie: string[] | string | undefined): string {
-  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+export function refreshCookieOf(
+  setCookie: string[] | string | undefined,
+): string {
+  const list = Array.isArray(setCookie)
+    ? setCookie
+    : setCookie
+      ? [setCookie]
+      : [];
   const found = list.find((c) => c.startsWith('sjs_refresh='));
   if (!found) throw new Error('refresh 쿠키가 없다');
   return found.split(';')[0];
@@ -103,4 +177,6 @@ export async function cleanUsers(ctx: TestContext): Promise<void> {
   ctx.mailDelay.ms = 0;
   ctx.mailDelay.fail = false;
   ctx.limiter.reset();
+  ctx.guard.reset();
+  ctx.portal.reset();
 }

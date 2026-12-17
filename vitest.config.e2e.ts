@@ -10,7 +10,7 @@ export default defineConfig({
     env: {
       ADMIN_TOKEN: 'e2e-admin-token',
       JWT_SECRET: 'e2e-jwt-secret-e2e-jwt-secret-e2e-jwt-secret',
-      ALLOWED_EMAIL_DOMAINS: 'sju.ac.kr,sejong.ac.kr',
+      STUDENT_ID_PEPPER: 'e2e-student-id-pepper-e2e-student-id-pepper',
       FR_ORIGIN: 'http://localhost:5173',
       MAIL_MOCK: 'true',
     },

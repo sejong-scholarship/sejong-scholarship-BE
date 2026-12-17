@@ -61,13 +61,24 @@ describe('Me (e2e)', () => {
       await ctx.api().get('/me').set(bearer(expired)).expect(401);
     });
 
-    it('GET /me는 id·email·createdAt만 (비밀번호 해시 없음)', async () => {
-      const { accessToken, userId } = await registerAndLogin(ctx, 'A@sju.ac.kr');
-      const res = await ctx.api().get('/me').set(bearer(accessToken)).expect(200);
+    it('GET /me는 id·email·createdAt·studentVerification만 (비밀번호 해시 없음)', async () => {
+      const { accessToken, userId } = await registerAndLogin(
+        ctx,
+        'A@sju.ac.kr',
+      );
+      const res = await ctx
+        .api()
+        .get('/me')
+        .set(bearer(accessToken))
+        .expect(200);
       expect(res.body).toEqual({
         id: userId,
         email: 'a@sju.ac.kr',
         createdAt: expect.any(String),
+        studentVerification: {
+          method: 'sju_email',
+          verifiedAt: expect.any(String),
+        },
       });
     });
   });

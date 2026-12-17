@@ -7,8 +7,8 @@ const trimString = ({ value }: { value: unknown }) =>
 
 export class SignupDto {
   @ApiProperty({
-    example: 'student@sju.ac.kr',
-    description: '허용 도메인만 (ALLOWED_EMAIL_DOMAINS)',
+    example: 'student@example.com',
+    description: '아무 메일 (도메인 제한 없음)',
   })
   @Transform(trimString)
   @IsEmail()

@@ -9,13 +9,19 @@ export type ErrorCode =
   | 'CONFLICT'
   | 'PROFILE_NOT_FOUND'
   | 'NO_RECORD'
-  | 'EMAIL_DOMAIN_NOT_ALLOWED'
   | 'TOKEN_INVALID'
   | 'FILE_REJECTED'
   | 'SENSITIVE_FIELD_REJECTED'
   | 'INVALID_CREDENTIALS'
   | 'REFRESH_INVALID'
   | 'EMAIL_NOT_VERIFIED'
+  | 'STUDENT_NOT_VERIFIED'
+  | 'NOT_ENROLLED'
+  | 'PORTAL_AUTH_FAILED'
+  | 'PORTAL_ACCOUNT_LOCKED'
+  | 'STUDENT_ID_IN_USE'
+  | 'SJU_EMAIL_IN_USE'
+  | 'PORTAL_UNAVAILABLE'
   | 'RATE_LIMITED'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
@@ -29,7 +35,13 @@ export class ApiException extends HttpException {
     readonly code: ErrorCode,
     message: string,
     readonly extra: Record<string, unknown> = {},
+    // 서버 로그용 원인 (응답에는 실리지 않는다)
+    cause?: unknown,
   ) {
-    super({ statusCode: status, code, message, ...extra }, status);
+    super(
+      { statusCode: status, code, message, ...extra },
+      status,
+      cause === undefined ? undefined : { cause },
+    );
   }
 }

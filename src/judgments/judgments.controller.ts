@@ -1,6 +1,7 @@
 import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -10,6 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser, type AuthUser } from '../auth/current-user.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { StudentVerifiedGuard } from '../auth/student-verified.guard.js';
 import { ErrorResponseDto } from '../common/error-response.dto.js';
 import type { Judgment } from '../matching/index.js';
 import { JudgmentDto, JudgmentListDto } from './judgments.dto.js';
@@ -17,8 +19,15 @@ import { JudgmentsService } from './judgments.service.js';
 
 @ApiTags('judgments')
 @ApiBearerAuth()
-@ApiUnauthorizedResponse({ type: ErrorResponseDto, description: 'UNAUTHORIZED' })
-@UseGuards(JwtAuthGuard)
+@ApiUnauthorizedResponse({
+  type: ErrorResponseDto,
+  description: 'UNAUTHORIZED',
+})
+@ApiForbiddenResponse({
+  type: ErrorResponseDto,
+  description: 'STUDENT_NOT_VERIFIED (재학생 인증 전)',
+})
+@UseGuards(JwtAuthGuard, StudentVerifiedGuard)
 @Controller('me/judgments')
 export class JudgmentsController {
   constructor(private readonly judgments: JudgmentsService) {}

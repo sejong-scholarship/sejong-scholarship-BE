@@ -1,6 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsString, MaxLength } from 'class-validator';
 
+export class StudentVerificationDto {
+  @ApiProperty({ enum: ['portal', 'sju_email'] })
+  method: 'portal' | 'sju_email';
+
+  @ApiProperty({ format: 'date-time' })
+  verifiedAt: string;
+}
+
 export class MeDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -10,6 +18,13 @@ export class MeDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
+
+  @ApiProperty({
+    type: StudentVerificationDto,
+    nullable: true,
+    description: '재학생 인증 상태. 인증 전이면 null (PRD-008)',
+  })
+  studentVerification: StudentVerificationDto | null;
 }
 
 export class DeleteMeDto {

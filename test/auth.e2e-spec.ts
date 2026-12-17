@@ -44,10 +44,10 @@ describe('Auth (e2e)', () => {
       expect(row.tokenHash).not.toBe(ctx.mails[0].token);
     });
 
-    it('허용되지 않은 도메인은 400 EMAIL_DOMAIN_NOT_ALLOWED', async () => {
-      const res = await signup('a@gmail.com').expect(400);
-      expect(res.body.code).toBe('EMAIL_DOMAIN_NOT_ALLOWED');
-      expect(await ctx.prisma.user.count()).toBe(0);
+    it('아무 메일로나 가입할 수 있다 (도메인 제한 없음)', async () => {
+      await signup('a@gmail.com').expect(202);
+      expect(await ctx.prisma.user.count()).toBe(1);
+      expect(ctx.mails).toHaveLength(1);
     });
 
     it.each([

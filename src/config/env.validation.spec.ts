@@ -2,7 +2,12 @@ import { validateEnv } from './env.validation.js';
 
 const URL = 'postgresql://u@localhost:5432/sejong_scholarship_dev';
 const SECRET = 'a'.repeat(32);
-const BASE = { DATABASE_URL: URL, JWT_SECRET: SECRET };
+const PEPPER = 'p'.repeat(32);
+const BASE = {
+  DATABASE_URL: URL,
+  JWT_SECRET: SECRET,
+  STUDENT_ID_PEPPER: PEPPER,
+};
 
 describe('validateEnv', () => {
   it('기본값', () => {
@@ -11,7 +16,8 @@ describe('validateEnv', () => {
       PORT: 4000,
       ADMIN_TOKEN: undefined,
       JWT_SECRET: SECRET,
-      ALLOWED_EMAIL_DOMAINS: ['sju.ac.kr'],
+      STUDENT_ID_PEPPER: PEPPER,
+      PORTAL_AUTH_ENABLED: true,
       FR_ORIGIN: 'http://localhost:5173',
       MAIL_MOCK: true,
       COOKIE_SECURE: false,
@@ -25,7 +31,9 @@ describe('validateEnv', () => {
   });
 
   it('DATABASE_URL 없으면 실패', () => {
-    expect(() => validateEnv({ JWT_SECRET: SECRET })).toThrow(/DATABASE_URL/);
+    expect(() =>
+      validateEnv({ JWT_SECRET: SECRET, STUDENT_ID_PEPPER: PEPPER }),
+    ).toThrow(/DATABASE_URL/);
   });
 
   it('postgres 주소가 아니면 실패', () => {
@@ -56,18 +64,30 @@ describe('validateEnv — 학생 인증', () => {
     );
   });
 
-  it('ALLOWED_EMAIL_DOMAINS는 쉼표 구분·소문자 정규화', () => {
-    const env = validateEnv({
-      ...BASE,
-      ALLOWED_EMAIL_DOMAINS: ' SJU.ac.kr , example.edu ',
-    });
-    expect(env.ALLOWED_EMAIL_DOMAINS).toEqual(['sju.ac.kr', 'example.edu']);
+  it('STUDENT_ID_PEPPER 없거나 32자 미만이면 실패', () => {
+    const base = { DATABASE_URL: URL, JWT_SECRET: SECRET };
+    expect(() => validateEnv(base)).toThrow(/STUDENT_ID_PEPPER/);
+    expect(() =>
+      validateEnv({ ...base, STUDENT_ID_PEPPER: 'p'.repeat(31) }),
+    ).toThrow(/STUDENT_ID_PEPPER/);
   });
 
-  it('도메인 형식이 이상하면 실패', () => {
-    expect(() => validateEnv({ ...BASE, ALLOWED_EMAIL_DOMAINS: 'a@b.com' })).toThrow(
-      /ALLOWED_EMAIL_DOMAINS/,
+  it('PORTAL_AUTH_ENABLED는 기본 true, false로 끌 수 있고 잘못된 값은 실패', () => {
+    expect(
+      validateEnv({ ...BASE, PORTAL_AUTH_ENABLED: 'false' })
+        .PORTAL_AUTH_ENABLED,
+    ).toBe(false);
+    expect(
+      validateEnv({ ...BASE, PORTAL_AUTH_ENABLED: 'true' }).PORTAL_AUTH_ENABLED,
+    ).toBe(true);
+    expect(() => validateEnv({ ...BASE, PORTAL_AUTH_ENABLED: 'no' })).toThrow(
+      /PORTAL_AUTH_ENABLED/,
     );
+  });
+
+  it('옛 ALLOWED_EMAIL_DOMAINS는 있어도 무시 (도메인 제한 없음)', () => {
+    const env = validateEnv({ ...BASE, ALLOWED_EMAIL_DOMAINS: 'sju.ac.kr' });
+    expect(env).not.toHaveProperty('ALLOWED_EMAIL_DOMAINS');
   });
 
   it('FR_ORIGIN은 origin으로 정규화, 잘못되면 실패', () => {

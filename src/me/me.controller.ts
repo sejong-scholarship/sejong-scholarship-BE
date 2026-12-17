@@ -14,6 +14,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -25,6 +26,7 @@ import {
 import type { Response } from 'express';
 import { CurrentUser, type AuthUser } from '../auth/current-user.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { StudentVerifiedGuard } from '../auth/student-verified.guard.js';
 import { clearRefreshCookie, cookieSettings } from '../auth/refresh-cookie.js';
 import { ErrorResponseDto } from '../common/error-response.dto.js';
 import type { Env } from '../config/env.validation.js';
@@ -64,9 +66,14 @@ export class MeController {
   }
 
   @Put('profile')
+  @UseGuards(StudentVerifiedGuard)
   @ApiOperation({ summary: 'ME-3 프로필 저장 (전체 교체)' })
   @ApiBody({ type: ProfileDataDto })
   @ApiOkResponse({ type: ProfileDataDto })
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    description: 'STUDENT_NOT_VERIFIED (재학생 인증 전)',
+  })
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
     description: 'VALIDATION_FAILED · SENSITIVE_FIELD_REJECTED (client_only 포함)',
