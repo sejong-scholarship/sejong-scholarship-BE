@@ -62,3 +62,135 @@ model CollectionSchedule {
 
   @@map("collection_schedules")
 }
+
+enum NoticeType {
+  application
+  result
+  payment
+  other
+
+  @@map("notice_type")
+}
+
+enum NoticeStatus {
+  collected
+  structured
+  failed
+  published
+  hidden
+
+  @@map("notice_status")
+}
+
+enum StructuredBy {
+  llm
+  admin
+
+  @@map("structured_by")
+}
+
+/// 수집·수동 등록 공고 원문. pipeline이 (source, source_id)로 upsert, BE는 관리자 등록·상태 변경·조회.
+model Notice {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source          String
+  sourceId        String       @map("source_id")
+  url             String?
+  title           String
+  organization    String?
+  postedAt        DateTime?    @map("posted_at") @db.Timestamptz(6)
+  noticeType      NoticeType   @map("notice_type")
+  bodyText        String       @map("body_text")
+  attachments     Json         @default("[]")
+  contentHash     String       @map("content_hash")
+  status          NoticeStatus @default(collected)
+  statusReason    String?      @map("status_reason")
+  needsReview     Boolean      @default(false) @map("needs_review")
+  currentRecordId String?      @map("current_record_id") @db.Uuid
+  firstSeenAt     DateTime     @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  fetchedAt       DateTime     @map("fetched_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  currentRecord ScholarshipRecord?  @relation("CurrentRecord", fields: [currentRecordId], references: [id])
+  records       ScholarshipRecord[] @relation("NoticeRecords")
+
+  @@unique([source, sourceId])
+  @@index([status])
+  @@index([postedAt(sort: Desc)])
+  @@map("notices")
+}
+
+/// 구조화 결과 버전. record는 자격요건 스키마 v1 레코드 전체 (근거 포함).
+model ScholarshipRecord {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  noticeId     String       @map("notice_id") @db.Uuid
+  version      Int
+  record       Json
+  structuredBy StructuredBy @map("structured_by")
+  model        String?
+  createdBy    String?      @map("created_by")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  notice     Notice   @relation("NoticeRecords", fields: [noticeId], references: [id])
+  currentFor Notice[] @relation("CurrentRecord")
+
+  @@unique([noticeId, version])
+  @@map("scholarship_records")
+}
+
+/// 학생 계정 (ADR-007). email은 소문자로 저장.
+model User {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  emailVerifications EmailVerification[]
+  refreshTokens      RefreshToken[]
+  profile            Profile?
+
+  @@map("users")
+}
+
+model EmailVerification {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verifications")
+}
+
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  familyId  String    @map("family_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+/// 프로필 서버 저장분 (client_only 제외).
+model Profile {
+  userId    String   @id @map("user_id") @db.Uuid
+  data      Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
