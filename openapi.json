@@ -980,6 +980,99 @@
         ]
       }
     },
+    "/me/calendar.ics": {
+      "post": {
+        "description": "게시된 공고만 넣고 나머지 id 는 조용히 건너뛴다 (건너뛴 수는 `X-Skipped-Count` 헤더). 공고 하나 = 일정 단계(`end` 있는 것)마다 VEVENT 하나, 마감 단계에만 알림 2개(3일 전·당일 09:00 KST). 소득분위·특수자격 판정은 서버가 모르므로 id 목록은 FR 이 최종 판정으로 고른다.",
+        "operationId": "CalendarController_export",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "text/calendar",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCalendarDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "iCalendar 파일 (UTF-8)",
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment; filename=\"sejong-scholarships.ics\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Skipped-Count": {
+                "description": "게시되지 않았거나 없어서 건너뛴 id 수",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (uuid 배열 1~200)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STUDENT_NOT_VERIFIED (재학생 인증 전)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "CAL-1 선택한 공고의 마감 일정을 .ics 파일로",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
     "/admin/session": {
       "get": {
         "operationId": "AdminSessionController_check",
@@ -2677,6 +2770,24 @@
           "unparsed",
           "duplicate",
           "deadlinePassed"
+        ]
+      },
+      "ExportCalendarDto": {
+        "type": "object",
+        "properties": {
+          "scholarshipIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "description": ".ics 에 넣을 공고 id (notices.id). 중복은 하나로 본다. 게시되지 않았거나 없는 id 는 조용히 건너뛴다.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "scholarshipIds"
         ]
       },
       "CollectionOptionsDto": {
