@@ -148,6 +148,8 @@ export function judgeRecord(
       tuitionKrw: profile.tuition_krw,
       lookup,
       targetName,
+      targetRecordName: record.name,
+      targetId: ctx.targetId,
     });
   // 조건 판정 결과에 중복수혜를 합친다: conflict → ineligible, unknown → (ineligible 이 아니면) check_needed.
   // reduced · affectsExisting 은 결과를 바꾸지 않고 경고로만 남는다.

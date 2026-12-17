@@ -130,6 +130,7 @@ export class JudgmentsService {
           departments: this.departments,
           lookup,
           targetName: row.title,
+          targetId: row.id,
         },
       );
       return { scholarshipId: row.id, ...body };

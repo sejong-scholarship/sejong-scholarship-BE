@@ -37,6 +37,7 @@ const cases: Case[] = readdirSync(join(FIXTURES, 'judgment'))
   .map((f) => JSON.parse(readFileSync(join(FIXTURES, 'judgment', f), 'utf8')) as Case);
 
 const load = (path: string) => JSON.parse(readFileSync(join(FIXTURES, path), 'utf8')) as RecordInput;
+const withTitle = (record: RecordInput): PublishedRecord => ({ record, ...(record.name ? { title: record.name } : {}) });
 
 // fixture 기대값과 새 규칙(spec §7)이 다른 경우는 없다. 있으면 여기에 케이스 id → 사유를 적고 BE 기대값을 따로 둔다.
 const DIFFERENCES: Record<string, { result?: string; duplicate?: string; reason: string }> = {};
@@ -51,8 +52,9 @@ describe('판정 케이스 20개', () => {
       const record = load(c.records[c.target]);
       // 케이스의 records 맵 key 가 receipts[].scholarship_id (게시된 공고)
       const lookup = (id: string): PublishedRecord | undefined =>
-        c.records[id] ? { record: load(c.records[id]) } : undefined;
-      const judgment = judgeRecord(record, c.profile, { now: NOW, departments, lookup });
+        c.records[id] ? withTitle(load(c.records[id])) : undefined;
+      // 역방향 이름 비교·자기 자신 제외를 검증하도록 대상 이름과 id 를 넘긴다
+      const judgment = judgeRecord(record, c.profile, { now: NOW, departments, lookup, targetId: c.target, ...(record.name ? { targetName: record.name } : {}) });
       const diff = DIFFERENCES[c.id];
 
       for (const e of c.expected.conditions) {

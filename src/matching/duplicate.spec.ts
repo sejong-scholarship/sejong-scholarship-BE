@@ -1,4 +1,4 @@
-import { judgeDuplicate, normalizeName, type PublishedRecord } from './duplicate.js';
+import { judgeDuplicate, matchName, normalizeName, type PublishedRecord } from './duplicate.js';
 import type {
   DuplicateEffect,
   DuplicateRule,
@@ -43,6 +43,7 @@ interface Row {
   track?: RecordTrack;
   receipts: Receipt[];
   tuition?: number | undefined;
+  term?: null;
   result: DuplicateEffect;
   expected?: number | null;
   original?: number | null;
@@ -115,7 +116,35 @@ const rows: Row[] = [
 
   // --- other · 성격 mixed/unknown ---
   { name: 'other: 같은 학기 수혜가 있으면 unknown', track: track([{ type: 'other', text: '심사 후 결정' }]), receipts: [rc(M)], tuition: T0, result: 'unknown' },
-  { name: 'other: 같은 학기 수혜가 없으면 ok', track: track([{ type: 'other' }]), receipts: [rc(M, { term: OTHER_TERM })], tuition: T0, result: 'ok' },
+  { name: 'other: 같은 학기 수혜가 없어도 수혜 이력이 있으면 unknown (I1)', track: track([{ type: 'other' }]), receipts: [rc(M, { term: OTHER_TERM })], tuition: T0, result: 'unknown' },
+  { name: '모르는 규칙 타입 + 다른 학기 수혜 → unknown (I1)', track: track([{ type: 'weird' } as unknown as DuplicateRule]), receipts: [rc(M, { term: OTHER_TERM })], tuition: T0, result: 'unknown' },
+  { name: '합산 규칙 4종은 같은 학기 수혜가 없으면 여전히 ok', track: track([cov(1), cap, nodouble, living(M)]), receipts: [rc(M, { term: OTHER_TERM })], tuition: T0, result: 'ok' },
+
+  // --- 6. coverage_ratio 만 있을 때 no_double_support ---
+  { name: 'double: coverage_ratio 합 1.0, 등록금 없음 → conflict', track: track([nodouble]), receipts: [rc(undefined, { coverage_ratio: 1 })], tuition: undefined, result: 'conflict' },
+  { name: 'double: coverage_ratio 0.6 + 0.4, 등록금 없음 → conflict', track: track([nodouble]), receipts: [rc(undefined, { coverage_ratio: 0.6 }), rc(undefined, { coverage_ratio: 0.4 })], tuition: undefined, result: 'conflict' },
+  { name: 'double: coverage_ratio 0.5, 등록금 없음 → unknown', track: track([nodouble]), receipts: [rc(undefined, { coverage_ratio: 0.5 })], tuition: undefined, result: 'unknown' },
+
+  // --- 5. 대상 학기 없음: 학기와 무관한 규칙은 평가 ---
+  { name: '학기 없음: exclude_if_received exact → conflict', track: track([received('국가우수장학금')]), receipts: [rc(M, { name: '국가우수장학금' })], tuition: T0, term: null, result: 'conflict' },
+  { name: '학기 없음: exclude_if_received 일치 없음 → ok', track: track([received('국가우수장학금')]), receipts: [rc(M, { name: '교내 장학' })], tuition: T0, term: null, result: 'ok' },
+  { name: '학기 없음: allowed 만 → ok', track: track([{ type: 'allowed' }]), receipts: [rc(M)], tuition: T0, term: null, result: 'ok' },
+  { name: '학기 없음: 합산 규칙은 unknown', track: track([cap]), receipts: [rc(M)], tuition: T0, term: null, result: 'unknown' },
+  { name: '학기 없음: 규칙 없음 → unknown', track: track([]), receipts: [rc(M)], tuition: T0, term: null, result: 'unknown' },
+  { name: '학기 없음: allowed + 합산 규칙 → unknown', track: track([{ type: 'allowed' }, cov(1)]), receipts: [rc(M)], tuition: T0, term: null, result: 'unknown' },
+
+  // --- C1 이름 정규화 ---
+  { name: 'C1: 괄호 위치가 달라도 exact → conflict', track: track([received('국가우수장학금(이공계)')]), receipts: [rc(undefined, { name: '국가우수(이공계)장학금', term: OTHER_TERM })], tuition: T0, result: 'conflict' },
+  { name: 'C1: 어순이 달라도 exact → conflict', track: track([received('국가우수장학금(이공계)')]), receipts: [rc(undefined, { name: '이공계 국가우수장학금', term: OTHER_TERM })], tuition: T0, result: 'conflict' },
+  { name: 'C1: "장학금" 대신 "장학" → conflict', track: track([received('국가우수장학금(이공계)')]), receipts: [rc(undefined, { name: '국가우수장학(이공계)', term: OTHER_TERM })], tuition: T0, result: 'conflict' },
+  { name: 'C1: 잡음 단어(연도·신규·선발)만 다르면 partial → unknown', track: track([received('국가우수장학금(이공계)')]), receipts: [rc(undefined, { name: '2026 국가우수장학금 이공계 신규 선발', term: OTHER_TERM })], tuition: T0, result: 'unknown' },
+  { name: 'C1: 인문은 이공계와 conflict 아님', track: track([received('국가우수장학금(이공계)')]), receipts: [rc(undefined, { name: '국가우수장학금(인문)', term: OTHER_TERM })], tuition: T0, result: 'ok' },
+  { name: 'C1: 국가장학금은 국가우수(이공계)와 무관 → ok (잡음 줄임)', track: track([received('국가우수장학금(이공계)')]), receipts: [rc(undefined, { name: '국가장학금', term: OTHER_TERM })], tuition: T0, result: 'ok' },
+  { name: 'C1: "장학" 접미어 차이는 exact → conflict', track: track([received('세종대왕나눔장학금')]), receipts: [rc(undefined, { name: '세종대왕나눔 장학', term: OTHER_TERM })], tuition: T0, result: 'conflict' },
+  { name: 'C1: 이름 일부가 더 붙으면 Jaccard·포함 partial → unknown', track: track([received('세종대왕나눔장학금')]), receipts: [rc(undefined, { name: '세종대왕나눔사랑장학금', term: OTHER_TERM })], tuition: T0, result: 'unknown' },
+
+  // --- I3 정방향: 게시 레코드 name 도 비교 ---
+  { name: 'I3: 서비스 공고 레코드의 name 으로도 비교 → conflict', track: track([received('국가우수장학금(이공계)')]), receipts: [rc(M, { name: '내 장학', scholarship_id: 'named' })], tuition: T0, result: 'conflict' },
   { name: 'nature mixed + 결과가 달라질 수 있음 → unknown', track: track([cov(1)]), receipts: [rc(T, {}, 'mixed')], tuition: T0, result: 'unknown' },
   { name: 'nature unknown + 결과가 달라질 수 있음(cap) → unknown', track: track([cap]), receipts: [rc(3_500_000, {}, 'unknown')], tuition: T0, result: 'unknown' },
   { name: 'nature mixed 라도 결과가 같으면 확정 (소액은 어느 쪽이든 ok)', track: track([cov(1)]), receipts: [rc(100_000, {}, 'mixed')], tuition: T0, result: 'ok' },
@@ -134,10 +163,10 @@ describe('중복수혜 판정 (지원하려는 공고 쪽)', () => {
   it.each(rows)('$name', (r) => {
     const d = judgeDuplicate({
       track: r.track,
-      targetTerm: TERM,
+      targetTerm: r.term === null ? undefined : TERM,
       receipts: r.receipts,
       tuitionKrw: r.tuition,
-      lookup: (id) => ({ merit: { record: {}, title: '성적향상장학금' }, merit2: { record: {}, title: '2026-2 성적향상장학금' } })[id],
+      lookup: (id) => ({ merit: { record: {}, title: '성적향상장학금' }, merit2: { record: {}, title: '2026-2 성적향상장학금' }, named: { record: { name: '국가우수(이공계)장학금' }, title: '2026-2 신규 장학 안내' } } as Record<string, PublishedRecord>)[id],
     });
     expect(d.result).toBe(r.result);
     if (r.result === 'reduced') {
@@ -172,7 +201,10 @@ describe('이름 정규화', () => {
   it.each([
     ['성적향상 장학금', '성적향상'],
     ['성적향상장학금', '성적향상'],
-    ['국가우수장학금(이공계)', '국가우수장학금이공계'],
+    ['국가우수장학금(이공계)', '국가우수이공계'],
+    ['국가우수(이공계)장학금', '국가우수이공계'],
+    ['국가우수장학(이공계)', '국가우수이공계'],
+    ['성적·향상-장학금', '성적향상'],
     [' 교외 (A) 장학금 ', '교외a'],
     ['장학금', '장학금'], // 접미어만 있는 이름은 그대로
   ])('%s → %s', (input, out) => {
@@ -285,5 +317,64 @@ describe('양방향 (affectsExisting)', () => {
     const d = bidir(full, [existing(M)], { merit: published([rules]) });
     expect(d.affectsExisting[0].evidence).toEqual({ quote: '타장학금을 전액 수혜한 자' });
     expect(d.affectsExisting[0].text).toContain('성적향상장학금');
+  });
+});
+
+describe('이름 비교 보강 (C1)', () => {
+  it('핵심 토큰 집합이 같으면 partial, 인문·국가장학금처럼 다른 이름은 none', () => {
+    expect(matchName('국가우수장학금(이공계)', '이공계 국가우수 신규')).toBe('partial');
+    expect(matchName('국가우수장학금(이공계)', '국가우수장학금(인문)')).toBe('none');
+    expect(matchName('국가장학금', '국가우수장학금(이공계)')).toBe('none');
+    expect(matchName('국가장학금', '국가근로장학금')).toBe('none');
+    expect(matchName('국가우수장학금(이공계)', '이공계 국가우수장학금')).toBe('exact');
+  });
+});
+
+// --- I2 대상 공고 자신 ---
+describe('수혜가 대상 공고 자신 (I2)', () => {
+  const self = (amount: number) => rc(amount, { name: '이공계 임시장학금', scholarship_id: 'me' });
+  const run = (receipts: Receipt[], t: RecordTrack) =>
+    judgeDuplicate({ track: t, targetTerm: TERM, receipts, tuitionKrw: T, targetId: 'me', targetName: '이공계 임시장학금', lookup: () => ({ record: { target_term: TERM, tracks: [meritRules] } as RecordInput, title: '이공계 임시장학금' }) });
+  it('자기 자신만 수혜 → 합산에서 빠지고 ok + 안내', () => {
+    const d = run([self(T)], track([cov(0.5), nodouble]));
+    expect(d.result).toBe('ok');
+    expect(d.affectsExisting).toEqual([]);
+    expect(d.reasons.some((r) => r.effect === 'ok' && r.text.includes('이미 받고 있는 장학금입니다'))).toBe(true);
+  });
+  it('자기 자신 + 다른 수혜 → 다른 수혜만 합산', () => {
+    const d = run([self(T), rc(M)], track([cov(0.5)]));
+    expect(d.result).toBe('ok');
+    expect(d.affectsExisting).toEqual([]);
+  });
+  it('자기 자신 + 충분히 큰 다른 수혜 → 여전히 conflict', () => {
+    const d = run([self(M), rc(T)], track([cov(0.5)]));
+    expect(d.result).toBe('conflict');
+  });
+  it('자기 자신 이름이 exclude_if_received 에 걸려도 제외', () => {
+    const d = run([self(M)], track([received('이공계 임시장학금')]));
+    expect(d.result).toBe('ok');
+  });
+});
+
+// --- I3 역방향: 대상 레코드 name 도 비교 ---
+describe('역방향 이름 비교 (I3)', () => {
+  const rev = (title: string, recordName: string) =>
+    judgeDuplicate({
+      track: full,
+      targetTerm: TERM,
+      receipts: [existing(M)],
+      tuitionKrw: T,
+      targetName: title,
+      targetRecordName: recordName,
+      lookup: (id) => (id === 'merit' ? published([track([received('국가우수장학금(이공계)')])]) : undefined),
+    });
+  it('공고 제목은 다르지만 레코드 name 이 상대의 제외 대상과 exact → canceled', () => {
+    expect(rev('2026-2 신규 장학 안내', '국가우수(이공계)장학금').affectsExisting[0]?.effect).toBe('canceled');
+  });
+  it('제목은 부분 일치뿐이고 레코드 name 이 exact → 더 강한 일치(canceled)', () => {
+    expect(rev('국가우수장학금 안내', '국가우수장학금(이공계)').affectsExisting[0]?.effect).toBe('canceled');
+  });
+  it('제목이 exact 이고 레코드 name 은 무관 → canceled', () => {
+    expect(rev('국가우수장학금(이공계)', '다른 이름').affectsExisting[0]?.effect).toBe('canceled');
   });
 });

@@ -97,6 +97,8 @@ export interface RecordTrack {
 }
 
 export interface RecordInput {
+  /** 장학금 이름 (exclude_if_received 이름 비교에 공고 제목과 함께 쓴다) */
+  name?: string;
   notice_type?: string;
   target_term?: { year: number; semester: 1 | 2 };
   track_selection?: 'single' | 'one_of';
@@ -223,4 +225,6 @@ export interface JudgeContext {
   lookup?: (scholarshipId: string) => PublishedRecord | undefined;
   /** 판정 대상 공고 이름 (상대 공고의 exclude_if_received 비교용) */
   targetName?: string;
+  /** 판정 대상 공고 id (수혜 이력 중 자기 자신을 제외하기 위한 값) */
+  targetId?: string;
 }

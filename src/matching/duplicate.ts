@@ -28,8 +28,12 @@ export interface DuplicateInput {
   tuitionKrw?: number | undefined;
   /** 서비스 공고(scholarship_id) → 게시 레코드. 한 번에 조회해 둔 맵을 감싼 함수. */
   lookup: (scholarshipId: string) => PublishedRecord | undefined;
-  /** 지원하려는 공고 이름 (양방향 검사에서 상대 공고의 exclude_if_received 와 비교) */
+  /** 지원하려는 공고 제목 (양방향 검사에서 상대 공고의 exclude_if_received 와 비교) */
   targetName?: string | undefined;
+  /** 지원하려는 공고 레코드의 name (제목과 함께 비교, 더 강한 일치를 쓴다) */
+  targetRecordName?: string | undefined;
+  /** 지원하려는 공고 id. 수혜 이력 중 이 공고 자신은 합산·양방향에서 제외한다. */
+  targetId?: string | undefined;
 }
 
 const RANK: Record<DuplicateEffect, number> = {
@@ -46,24 +50,85 @@ export const duplicateRank = (e: DuplicateEffect): number => 3 - RANK[e];
 
 // --- 이름 정규화 ---
 
-/** 공백·괄호 문자·구두점을 없애고 소문자로, 끝의 "장학금"을 뗀다. 괄호 안 내용은 남긴다 (이공계/인문 구분). */
+const PUNCT =
+  /[\s()[\]{}<>（）［］｛｝「」『』〈〉《》·.,，。_\-–—/\\'"`~!?:;]/g;
+const SEPARATORS =
+  /[\s()[\]{}<>（）［］｛｝「」『』〈〉《》·.,，。_\-–—/\\'"`~!?:;]+/;
+const stripScholarship = (s: string): string =>
+  s.replace(/장학금/g, '').replace(/장학/g, '');
+
+/**
+ * 공백·괄호 문자·중점·하이픈 등 구두점을 없애고 소문자로, "장학금"·"장학"을 위치와 관계없이 뗀다.
+ * 괄호 안 내용은 남긴다 (이공계/인문 구분). 떼고 나면 비는 이름("장학금")은 그대로 둔다.
+ */
 export function normalizeName(name: string): string {
-  let s = name.normalize('NFC').toLowerCase();
-  s = s.replace(
-    /[\s()[\]{}<>（）［］｛｝「」『』〈〉《》·.,，。_\-–—/\\'"`~!?:;]/g,
-    '',
-  );
-  if (s.length > 3 && s.endsWith('장학금')) s = s.slice(0, -3);
-  return s;
+  const s = name.normalize('NFC').toLowerCase().replace(PUNCT, '');
+  const t = stripScholarship(s);
+  return t === '' ? s : t;
 }
 
-type NameMatch = 'exact' | 'partial' | 'none';
-function matchName(a: string, b: string): NameMatch {
+/** 구분자로 나눈 토큰 (괄호 안 내용 포함, "장학금"·"장학" 제거) */
+function tokensOf(name: string): string[] {
+  return name
+    .normalize('NFC')
+    .toLowerCase()
+    .split(SEPARATORS)
+    .map(stripScholarship)
+    .filter((t) => t !== '');
+}
+
+// 연도·학기·신규·선발·안내 같은 잡음 토큰
+const NOISE_WORDS = new Set(['신규', '선발', '안내', '공고', '모집', '추천']);
+const isNoise = (t: string): boolean =>
+  /^\d+$/.test(t) ||
+  /^\d+(년도?|학년도|학기|학년)$/.test(t) ||
+  NOISE_WORDS.has(t);
+
+const coreTokens = (name: string): Set<string> =>
+  new Set(tokensOf(name).filter((t) => !isNoise(t)));
+
+const bigrams = (s: string): Set<string> => {
+  const out = new Set<string>();
+  for (let i = 0; i + 1 < s.length; i++) out.add(s.slice(i, i + 2));
+  return out;
+};
+function jaccard(x: string, y: string): number {
+  const a = bigrams(x);
+  const b = bigrams(y);
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const g of a) if (b.has(g)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+export type NameMatch = 'exact' | 'partial' | 'none';
+/**
+ * exact: 정규화 문자열이 같거나 (잡음을 지우지 않은) 토큰 집합이 같음.
+ * partial: 포함 관계(짧은 쪽이 4자 이상이거나 핵심 토큰이 모두 들어 있음) · 핵심 토큰 집합 동일 · 바이그램 Jaccard ≥ 0.6.
+ */
+export function matchName(a: string, b: string): NameMatch {
   const x = normalizeName(a);
   const y = normalizeName(b);
   if (x === '' || y === '') return 'none';
   if (x === y) return 'exact';
-  if (x.includes(y) || y.includes(x)) return 'partial';
+  const ta = tokensOf(a).sort().join('|');
+  const tb = tokensOf(b).sort().join('|');
+  if (ta !== '' && ta === tb) return 'exact';
+
+  const ca = coreTokens(a);
+  const cb = coreTokens(b);
+  if (ca.size > 0 && ca.size === cb.size && [...ca].every((t) => cb.has(t)))
+    return 'partial';
+  if (x.includes(y) || y.includes(x)) {
+    const [short, shortCore, longCore] =
+      x.length <= y.length ? [x, ca, cb] : [y, cb, ca];
+    if (
+      short.length >= 4 ||
+      (shortCore.size > 0 && [...shortCore].every((t) => longCore.has(t)))
+    )
+      return 'partial';
+  }
+  if (jaccard(x, y) >= 0.6) return 'partial';
   return 'none';
 }
 
@@ -139,7 +204,17 @@ interface Ctx {
   sameTerm: Other[];
   /** exclude_if_received 가 볼 수혜 이름들 (학기 무관) */
   named: Array<{ names: string[] }>;
+  /** 대상 학기를 몰라 같은 학기 수혜를 가릴 수 없음 */
+  termUnknown?: boolean;
 }
+
+/** 같은 학기 수혜 금액을 합산하는 규칙 4종 */
+const SUM_RULES = new Set<string | undefined>([
+  'exclude_if_other_coverage',
+  'tuition_cap_difference',
+  'no_double_support',
+  'living_cap',
+]);
 
 function sumKnown(recs: readonly Other[]): { sum: number; unknown: boolean } {
   let sum = 0;
@@ -267,6 +342,14 @@ function evalSumRule(rule: DuplicateRule, v: Variant, c: Ctx): RuleEffect {
       if (v.tuition.length === 0)
         return out('ok', '같은 학기 등록금성 수혜가 없습니다');
       const { sum, unknown } = sumKnown(v.tuition);
+      let ratioSum = 0;
+      for (const r of v.tuition) if (r.ratio !== null) ratioSum += r.ratio;
+      if (ratioSum >= 1 - EPS) {
+        return out(
+          'conflict',
+          `등록금성 타장학이 등록금의 ${Math.round(ratioSum * 1000) / 10}%${unknown ? ' 이상' : ''}로 이미 등록금 전액 이상입니다`,
+        );
+      }
       if (T === null)
         return out(
           'unknown',
@@ -394,7 +477,15 @@ function evaluateRules(c: Ctx): RuleEffect[] {
   }
   return c.rules.map((rule) => {
     if (rule.type === 'exclude_if_received') return evalReceivedRule(rule, c);
-    if (c.sameTerm.length === 0 && rule.type !== 'allowed') {
+    if (c.termUnknown && SUM_RULES.has(rule.type)) {
+      return {
+        rule: rule.type ?? 'unknown',
+        effect: 'unknown',
+        text: '공고 대상 학기를 알 수 없어 같은 학기 수혜를 가릴 수 없습니다',
+        evidence: rule.evidence ?? null,
+      };
+    }
+    if (c.sameTerm.length === 0 && SUM_RULES.has(rule.type)) {
       return {
         rule: rule.type ?? 'unknown',
         effect: 'ok',
@@ -423,6 +514,7 @@ function summarize(
   hasSameTerm: boolean,
   hasRules: boolean,
   own: number | null,
+  termUnknown = false,
 ): DuplicateJudgment {
   const reasons: DuplicateReason[] = effects.map((e) => ({
     rule: e.rule,
@@ -430,11 +522,13 @@ function summarize(
     text: e.text,
     evidence: e.evidence,
   }));
-  if (!hasRules && hasSameTerm) {
+  if (!hasRules && (hasSameTerm || termUnknown)) {
     reasons.push({
       rule: 'none',
       effect: 'unknown',
-      text: '공고가 중복수혜 여부를 언급하지 않아 확인이 필요합니다',
+      text: termUnknown
+        ? '공고 대상 학기를 알 수 없어 같은 학기 수혜를 가릴 수 없습니다'
+        : '공고가 중복수혜 여부를 언급하지 않아 확인이 필요합니다',
       evidence: null,
     });
   }
@@ -460,8 +554,12 @@ function judgeExisting(
   newOwn: number | null,
 ): AffectsExisting | undefined {
   const tracks = published.record.tracks ?? [];
+  const targetNames = [input.targetName, input.targetRecordName].filter(
+    (n): n is string => !!n,
+  );
+  const named = targetNames.length > 0 ? [{ names: targetNames }] : [];
   const hypothetical: Other = {
-    name: input.targetName ?? '',
+    name: targetNames[0] ?? '',
     nature: input.track?.nature ?? 'unknown',
     amount: newOwn,
     ratio: newOwn !== null && tuition !== null ? newOwn / tuition : null,
@@ -472,7 +570,6 @@ function judgeExisting(
       .map((r) => toOther(r, tuition)),
     hypothetical,
   ];
-  const named = input.targetName ? [{ names: [input.targetName] }] : [];
   const perTrack = (tracks.length > 0 ? tracks : [undefined]).map((t) => {
     const own = receipt.amount_krw ?? resolveAmount(t, tuition);
     const rules = t?.duplicate_rules ?? [];
@@ -522,39 +619,48 @@ function judgeExisting(
 
 // --- 진입점 ---
 
+const SELF_TEXT = '이미 받고 있는 장학금입니다';
+
 /** 지원하려는 공고의 한 유형에 대한 중복수혜 판정 (지원하려는 쪽 + 양방향). */
 export function judgeDuplicate(input: DuplicateInput): DuplicateJudgment {
-  const { track, receipts } = input;
+  const { track } = input;
+  // 수혜 이력 중 대상 공고 자신은 합산·이름 비교·양방향에서 모두 뺀다
+  const receipts = input.receipts.filter(
+    (r) => !(input.targetId && r.scholarship_id === input.targetId),
+  );
+  const selfReceived = receipts.length < input.receipts.length;
+  const selfReason: DuplicateReason[] = selfReceived
+    ? [
+        {
+          rule: 'already_received',
+          effect: 'ok',
+          text: SELF_TEXT,
+          evidence: null,
+        },
+      ]
+    : [];
   if (receipts.length === 0)
-    return { result: 'ok', reasons: [], affectsExisting: [] };
+    return { result: 'ok', reasons: selfReason, affectsExisting: [] };
 
   const tuition = knownTuition(input.tuitionKrw);
   const term = input.targetTerm;
-  if (!term) {
-    return {
-      result: 'unknown',
-      reasons: [
-        {
-          rule: 'none',
-          effect: 'unknown',
-          text: '공고 대상 학기를 알 수 없어 같은 학기 수혜를 가릴 수 없습니다',
-          evidence: null,
-        },
-      ],
-      affectsExisting: [],
-    };
-  }
-  const sameTermReceipts = receipts.filter(
-    (r) => r.term.year === term.year && r.term.semester === term.semester,
-  );
+  const sameTermReceipts = term
+    ? receipts.filter(
+        (r) => r.term.year === term.year && r.term.semester === term.semester,
+      )
+    : [];
   const own = resolveAmount(track, tuition);
   const rules = track?.duplicate_rules ?? [];
 
   const named = receipts.map((r) => {
-    const title = r.scholarship_id
-      ? input.lookup(r.scholarship_id)?.title
+    const published = r.scholarship_id
+      ? input.lookup(r.scholarship_id)
       : undefined;
-    return { names: title ? [r.name, title] : [r.name] };
+    return {
+      names: [r.name, published?.title, published?.record.name].filter(
+        (n): n is string => !!n,
+      ),
+    };
   });
   const effects = evaluateRules({
     rules,
@@ -562,13 +668,16 @@ export function judgeDuplicate(input: DuplicateInput): DuplicateJudgment {
     tuition,
     sameTerm: sameTermReceipts.map((r) => toOther(r, tuition)),
     named,
+    termUnknown: !term,
   });
   const dup = summarize(
     effects,
     sameTermReceipts.length > 0,
     rules.length > 0,
     own,
+    !term,
   );
+  dup.reasons.push(...selfReason);
 
   sameTermReceipts.forEach((r, i) => {
     if (!r.scholarship_id) return;
