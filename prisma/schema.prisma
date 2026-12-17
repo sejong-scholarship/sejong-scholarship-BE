@@ -1,5 +1,5 @@
 // Prisma 6 기본 방식 (prisma-client-js, .env 자동 로드). Prisma 7 방식(prisma.config.ts, 새 generator)은 쓰지 않는다.
-// 모델은 2주차에 ERD(sejong-scholarship-docs/tech/erd)와 ADR-004 결정 후 추가한다.
+// 테이블 정의 원본: sejong-scholarship-docs/tech/erd/tables.md (ADR-004: 모든 테이블은 이 스키마로만 만든다)
 
 generator client {
   provider = "prisma-client-js"
@@ -8,4 +8,57 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum CollectionRunTrigger {
+  manual
+  schedule
+
+  @@map("collection_run_trigger")
+}
+
+enum CollectionRunStatus {
+  queued
+  running
+  succeeded
+  failed
+  cancelled
+
+  @@map("collection_run_status")
+}
+
+/// 수집 실행 대기열 (ADR-010). BE가 요청·취소 요청, pipeline 워커가 실행·결과 기록.
+/// 같은 source에 queued·running은 최대 1개 — 마이그레이션 SQL의 부분 고유 인덱스로 보장.
+model CollectionRun {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source          String
+  trigger         CollectionRunTrigger
+  requestedBy     String?              @map("requested_by")
+  status          CollectionRunStatus  @default(queued)
+  options         Json                 @default("{}")
+  cancelRequested Boolean              @default(false) @map("cancel_requested")
+  requestedAt     DateTime             @default(now()) @map("requested_at") @db.Timestamptz(6)
+  startedAt       DateTime?            @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime?            @map("finished_at") @db.Timestamptz(6)
+  heartbeatAt     DateTime?            @map("heartbeat_at") @db.Timestamptz(6)
+  workerId        String?              @map("worker_id")
+  progress        Json?
+  result          Json?
+  error           String?
+
+  @@index([source, status])
+  @@index([requestedAt(sort: Desc)])
+  @@map("collection_runs")
+}
+
+/// 자동 실행 시각 (Asia/Seoul HH:MM). BE가 조회·수정, pipeline 워커가 읽어 schedule 요청을 넣는다.
+model CollectionSchedule {
+  source         String    @id
+  enabled        Boolean   @default(false)
+  times          String[]  @default(["07:00", "19:00"])
+  options        Json      @default("{\"maxPages\":1,\"onlyNew\":true}")
+  lastEnqueuedAt DateTime? @map("last_enqueued_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("collection_schedules")
 }
