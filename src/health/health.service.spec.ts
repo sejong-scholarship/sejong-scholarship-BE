@@ -13,12 +13,7 @@ describe('HealthService', () => {
   });
 
   it('DB 쿼리가 실패하면 down', async () => {
-    const service = serviceWith(() =>
-      Promise.reject(new Error('connection refused')),
-    );
-    await expect(service.check()).resolves.toEqual({
-      status: 'error',
-      db: 'down',
-    });
+    const service = serviceWith(() => Promise.reject(new Error('connection refused')));
+    await expect(service.check()).resolves.toEqual({ status: 'error', db: 'down' });
   });
 });
