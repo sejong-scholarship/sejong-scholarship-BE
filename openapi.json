@@ -31,6 +31,385 @@
           "health"
         ]
       }
+    },
+    "/admin/session": {
+      "get": {
+        "operationId": "AdminSessionController_check",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "키가 맞음"
+          },
+          "404": {
+            "description": "키가 없거나 틀림",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADM-1 관리자 키 확인",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/collection-runs": {
+      "post": {
+        "operationId": "CollectionRunsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCollectionRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRunDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RUN_IN_PROGRESS — 같은 출처가 대기·실행 중",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunInProgressErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADM-2 수집 요청 (지금 수집)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "CollectionRunsController_list",
+        "parameters": [
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sejong_board"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionRunDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADM-3 실행 기록 (최신순)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/collection-runs/{id}": {
+      "get": {
+        "operationId": "CollectionRunsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRunDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADM-4 실행 하나",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/collection-runs/{id}/cancel": {
+      "post": {
+        "operationId": "CollectionRunsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRunDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RUN_FINISHED — 이미 끝난 실행",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADM-5 취소 (queued → cancelled, running → cancelRequested)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/collection-schedules": {
+      "get": {
+        "operationId": "CollectionSchedulesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionScheduleDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 없는 source)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADM-6 자동 실행 설정 목록",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/collection-schedules/{source}": {
+      "put": {
+        "operationId": "CollectionSchedulesController_update",
+        "parameters": [
+          {
+            "name": "source",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "sejong_board",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCollectionScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionScheduleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "관리자 키가 없거나 틀림 (또는 없는 source)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-token": []
+          }
+        ],
+        "summary": "ADM-7 자동 실행 설정 수정",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -42,6 +421,14 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "admin-token": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-admin-token",
+        "description": "관리자 키 (ADR-007 임시)"
+      }
+    },
     "schemas": {
       "HealthStatusDto": {
         "type": "object",
@@ -64,6 +451,303 @@
         "required": [
           "status",
           "db"
+        ]
+      },
+      "ErrorResponseDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 404
+          },
+          "code": {
+            "type": "string",
+            "example": "NOT_FOUND",
+            "description": "VALIDATION_FAILED · NOT_FOUND · RUN_IN_PROGRESS · RUN_FINISHED 등 (docs tech/api/00-common.md)"
+          },
+          "message": {
+            "type": "string",
+            "example": "Cannot GET /admin/session"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
+        ]
+      },
+      "CollectionOptionsDto": {
+        "type": "object",
+        "properties": {
+          "maxPages": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "목록 페이지 수"
+          },
+          "since": {
+            "type": "string",
+            "example": "2026-12-01",
+            "description": "이 날짜 이후 공고만 (YYYY-MM-DD)"
+          },
+          "onlyNew": {
+            "type": "boolean",
+            "description": "새 공고만"
+          },
+          "attachments": {
+            "type": "boolean",
+            "description": "첨부파일 수집 요청. 실제로 받을지는 워커 SEJONG_ATTACHMENTS_ENABLED가 결정 (ADR-009)"
+          }
+        }
+      },
+      "CreateCollectionRunDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "sejong_board"
+            ],
+            "example": "sejong_board"
+          },
+          "requestedBy": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "요청한 관리자 이름 (자유 입력)"
+          },
+          "options": {
+            "$ref": "#/components/schemas/CollectionOptionsDto"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "CollectionRunTrigger": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "schedule"
+        ]
+      },
+      "CollectionRunStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "CollectionRunDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "example": "sejong_board"
+          },
+          "trigger": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CollectionRunTrigger"
+              }
+            ]
+          },
+          "requestedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CollectionRunStatus"
+              }
+            ]
+          },
+          "options": {
+            "$ref": "#/components/schemas/CollectionOptionsDto"
+          },
+          "cancelRequested": {
+            "type": "boolean"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "heartbeatAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "workerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "워커 식별자 (호스트명-PID)"
+          },
+          "progress": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "description": "{ phase: \"listing\"|\"fetching\"|\"saving\", listed, processed, total?, current? }"
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "description": "pipeline RunResult: { counts: {new, changed, unchanged, skipped, failed}, listed, warnings[], errors[], attachments_enabled, cancelled, dry_run }"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "실패 사유 한 줄"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "queued인데 10분 넘게 대기 또는 running인데 heartbeat가 2분 넘게 없음 (워커가 꺼졌을 가능성)"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "trigger",
+          "requestedBy",
+          "status",
+          "options",
+          "cancelRequested",
+          "requestedAt",
+          "startedAt",
+          "finishedAt",
+          "heartbeatAt",
+          "workerId",
+          "progress",
+          "result",
+          "error",
+          "stale"
+        ]
+      },
+      "RunInProgressErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 404
+          },
+          "code": {
+            "type": "string",
+            "example": "RUN_IN_PROGRESS",
+            "description": "VALIDATION_FAILED · NOT_FOUND · RUN_IN_PROGRESS · RUN_FINISHED 등 (docs tech/api/00-common.md)"
+          },
+          "message": {
+            "type": "string",
+            "example": "Cannot GET /admin/session"
+          },
+          "run": {
+            "description": "이미 대기·실행 중인 실행",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CollectionRunDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "run"
+        ]
+      },
+      "CollectionScheduleDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "example": "sejong_board"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "times": {
+            "example": [
+              "07:00",
+              "19:00"
+            ],
+            "description": "HH:MM (Asia/Seoul)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "$ref": "#/components/schemas/CollectionOptionsDto"
+          },
+          "lastEnqueuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "마지막 자동 요청 슬롯"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "enabled",
+          "times",
+          "options",
+          "lastEnqueuedAt",
+          "updatedAt"
+        ]
+      },
+      "UpdateCollectionScheduleDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "times": {
+            "example": [
+              "07:00",
+              "19:00"
+            ],
+            "minItems": 1,
+            "maxItems": 6,
+            "uniqueItems": true,
+            "description": "HH:MM 24시간 (Asia/Seoul), 1~6개, 중복 불가",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "description": "생략하면 기존 값 유지",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CollectionOptionsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "times"
         ]
       }
     }

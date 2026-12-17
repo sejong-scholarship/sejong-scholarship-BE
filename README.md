@@ -15,6 +15,26 @@ npm run db:deploy
 npm run start:dev             # http://localhost:4000/health · http://localhost:4000/docs
 ```
 
+## 관리자 API (수집 실행)
+
+`/admin/*`는 요청 헤더 `x-admin-token`이 `.env`의 `ADMIN_TOKEN`과 같을 때만 열린다 (ADR-007 임시). 틀리거나 없거나 `ADMIN_TOKEN`이 비어 있으면 404.
+
+```bash
+echo "ADMIN_TOKEN=$(openssl rand -hex 32)" >> .env   # 값은 커밋하지 않는다
+curl -i -H "x-admin-token: <ADMIN_TOKEN>" http://localhost:4000/admin/session   # 204면 정상
+```
+
+Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는 pipeline 워커가 `collection_runs` 대기열을 보고 실행한다 (ADR-010).
+
+## 개발 DB에 마이그레이션 적용
+
+개발 DB(`sejong_scholarship_dev`)에는 백업 후 `migrate deploy`만 쓴다 (`migrate dev`·`reset` 금지).
+
+```bash
+pg_dump -Fc -d sejong_scholarship_dev -f backup.dump
+npm run db:deploy
+```
+
 ## 명령
 
 | 할 일 | 명령 |

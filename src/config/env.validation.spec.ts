@@ -23,3 +23,14 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ DATABASE_URL: URL, PORT: 'abc' })).toThrow(/PORT/);
   });
 });
+
+describe('validateEnv — ADMIN_TOKEN', () => {
+  it('없거나 비면 undefined (관리자 API 비활성)', () => {
+    expect(validateEnv({ DATABASE_URL: URL }).ADMIN_TOKEN).toBeUndefined();
+    expect(validateEnv({ DATABASE_URL: URL, ADMIN_TOKEN: '' }).ADMIN_TOKEN).toBeUndefined();
+  });
+
+  it('있으면 그대로', () => {
+    expect(validateEnv({ DATABASE_URL: URL, ADMIN_TOKEN: 'abc123' }).ADMIN_TOKEN).toBe('abc123');
+  });
+});
