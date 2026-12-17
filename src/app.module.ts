@@ -7,6 +7,7 @@ import { HealthModule } from './health/health.module.js';
 import { JudgmentsModule } from './judgments/judgments.module.js';
 import { MeModule } from './me/me.module.js';
 import { ScholarshipsModule } from './scholarships/scholarships.module.js';
+import { StudentVerificationModule } from './student-verification/student-verification.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     HealthModule,
     AuthModule,
     MeModule,
+    StudentVerificationModule,
     ScholarshipsModule,
     JudgmentsModule,
     AdminModule,

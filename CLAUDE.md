@@ -16,7 +16,8 @@
 - 모든 앱 설정(ValidationPipe 화이트리스트, 예외 필터, Swagger)은 `src/setup-app.ts` 한 곳. main · e2e · openapi 내보내기가 같이 쓴다.
 - 엔드포인트를 추가·변경하면 Swagger 데코레이터를 달고 `npm run openapi:export` → `openapi.json` 커밋 (CI가 최신 여부 검사).
 - 학생 인증(`src/auth`)·프로필(`src/me`)·공고 조회(`src/scholarships`)·관리자 공고(`src/admin/notices`). 학생 API는 `JwtAuthGuard` + `@CurrentUser()`로만 사용자를 식별한다 (ID를 경로·본문으로 받지 않는다). 이메일은 소문자 저장, 계정 존재 여부를 응답·시간으로 드러내지 않는다.
-- 필수 env `JWT_SECRET`(32자 이상). 그 밖에 `ALLOWED_EMAIL_DOMAINS` · `FR_ORIGIN` · `MAIL_MOCK` · `COOKIE_SECURE` (`.env.example`). 메일은 `MailSender` 인터페이스 + mock만 있다 (SMTP는 배포 때).
+- 필수 env `JWT_SECRET`·`STUDENT_ID_PEPPER`(각 32자 이상). 그 밖에 `PORTAL_AUTH_ENABLED` · `FR_ORIGIN` · `MAIL_MOCK` · `COOKIE_SECURE` (`.env.example`). 가입 메일 도메인 제한은 없다. 메일은 `MailSender` 인터페이스 + mock만 있다 (SMTP는 배포 때).
+- 재학생 인증(`src/student-verification`, PRD-008): 포털 로그인은 `PortalAuthenticator` 인터페이스 뒤(`pro-sejongpeia`, **정확한 버전 고정**, 올릴 때는 게시 14일 이상 지난 버전만 + `node_modules` 소스 재감사). 테스트는 가짜 구현만 쓰고 **에이전트는 실제 포털에 로그인하지 않는다**. 포털 비밀번호는 STU-1 처리 안에서만 쓰고 DB·로그·에러·예외 필터 응답·테스트 출력에 남기지 않는다 (DTO는 직렬화 제외, `test/portal-password-leak.e2e-spec.ts`가 검사). 학번은 HMAC 해시만. ME-3·JDG-1·2는 `StudentVerifiedGuard`(403 `STUDENT_NOT_VERIFIED`). 학교 메일 인증 토큰은 `email_verifications.purpose=student_email`.
 - `schemas/profile.v1.schema.json`은 pipeline `schema/profile.v1.schema.json` 사본이다. 원본이 바뀌면 복사해 갱신하고 직접 고치지 않는다. 소득분위·특수자격(`client_only`)은 받지도 저장하지도 않는다.
 - e2e 테스트 PDF는 `test/pdf-fixture.ts`가 코드로 만든다. 새 에러 코드는 `src/common/api-exception.ts`와 docs `00-common.md`에 같이 추가한다.
 - 매칭·중복수혜 판정 로직은 순수 함수로 두고 pipeline 레포 `fixtures/judgment/*.json`을 테스트 입력으로 쓴다.

@@ -5,8 +5,10 @@ export interface Env {
   ADMIN_TOKEN?: string;
   /** access JWT 서명 키. 32자 이상 필수. */
   JWT_SECRET: string;
-  /** 가입 허용 메일 도메인 (소문자, 정확히 일치). */
-  ALLOWED_EMAIL_DOMAINS: string[];
+  /** 학번 HMAC-SHA256 키 (PRD-008). 32자 이상 필수. 바꾸면 기존 학번 해시와 맞지 않는다. */
+  STUDENT_ID_PEPPER: string;
+  /** false면 포털 인증(STU-1)이 503. 기본 true. */
+  PORTAL_AUTH_ENABLED: boolean;
   /** 프론트 주소. CORS 허용 출처이자 인증 메일 링크의 기준. */
   FR_ORIGIN: string;
   /** true면 메일 대신 링크를 서버 로그에 출력 (SMTP 구현은 배포 때). */
@@ -19,9 +21,9 @@ export interface Env {
   TRUST_PROXY_HOPS: number;
 }
 
-export const DEFAULT_ALLOWED_EMAIL_DOMAINS = 'sju.ac.kr';
 export const DEFAULT_FR_ORIGIN = 'http://localhost:5173';
 const MIN_JWT_SECRET_LENGTH = 32;
+const MIN_PEPPER_LENGTH = 32;
 
 function parseBool(raw: unknown, name: string, fallback: boolean): boolean {
   if (raw === undefined || raw === '') return fallback;
@@ -50,17 +52,17 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     );
   }
 
-  const domainsRaw =
-    typeof raw.ALLOWED_EMAIL_DOMAINS === 'string' && raw.ALLOWED_EMAIL_DOMAINS.trim() !== ''
-      ? raw.ALLOWED_EMAIL_DOMAINS
-      : DEFAULT_ALLOWED_EMAIL_DOMAINS;
-  const domains = domainsRaw
-    .split(',')
-    .map((d) => d.trim().toLowerCase())
-    .filter((d) => d !== '');
-  if (domains.length === 0 || domains.some((d) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))) {
-    throw new Error(`ALLOWED_EMAIL_DOMAINS 형식이 올바르지 않습니다: ${domainsRaw}`);
+  const pepper = raw.STUDENT_ID_PEPPER;
+  if (typeof pepper !== 'string' || pepper.length < MIN_PEPPER_LENGTH) {
+    throw new Error(
+      `STUDENT_ID_PEPPER가 없거나 ${MIN_PEPPER_LENGTH}자보다 짧습니다 (openssl rand -hex 32)`,
+    );
   }
+  const portalAuthEnabled = parseBool(
+    raw.PORTAL_AUTH_ENABLED,
+    'PORTAL_AUTH_ENABLED',
+    true,
+  );
 
   const frRaw =
     typeof raw.FR_ORIGIN === 'string' && raw.FR_ORIGIN.trim() !== ''
@@ -105,7 +107,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     PORT: port,
     ADMIN_TOKEN: adminToken,
     JWT_SECRET: jwtSecret,
-    ALLOWED_EMAIL_DOMAINS: domains,
+    STUDENT_ID_PEPPER: pepper,
+    PORTAL_AUTH_ENABLED: portalAuthEnabled,
     FR_ORIGIN: frOrigin,
     MAIL_MOCK: mailMock,
     COOKIE_SECURE: cookieSecure,

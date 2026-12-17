@@ -8,7 +8,7 @@ import { CLOCK, type Clock } from '../common/clock.js';
 import type { Env } from '../config/env.validation.js';
 import { MAIL_SENDER, type MailSender } from '../mail/mail-sender.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isAllowedDomain, normalizeEmail } from './email.js';
+import { normalizeEmail } from './email.js';
 import { hashPassword, passwordProblem, verifyPassword } from './password.js';
 import {
   LOGIN_IP_RULE,
@@ -68,13 +68,6 @@ export class AuthService {
     const email = normalizeEmail(rawEmail);
     const problem = passwordProblem(password, email);
     if (problem) throw new ApiException(400, 'VALIDATION_FAILED', problem);
-    if (!isAllowedDomain(email, this.config.get('ALLOWED_EMAIL_DOMAINS', { infer: true }))) {
-      throw new ApiException(
-        400,
-        'EMAIL_DOMAIN_NOT_ALLOWED',
-        '세종대 메일(허용된 도메인)만 가입할 수 있습니다',
-      );
-    }
     this.limitMail(email, ip);
 
     // 모든 분기에서 가장 먼저 같은 비용의 해시를 한다 (응답 시간으로 계정 존재를 알 수 없게)
@@ -110,7 +103,15 @@ export class AuthService {
       where: { tokenHash: hashToken(token) },
       include: { user: true },
     });
-    if (!row || row.usedAt || row.expiresAt <= now || row.user.deletedAt) throw tokenInvalid();
+    if (
+      !row ||
+      row.purpose !== 'signup' ||
+      row.usedAt ||
+      row.expiresAt <= now ||
+      row.user.deletedAt
+    ) {
+      throw tokenInvalid();
+    }
     await this.prisma.$transaction(async (tx) => {
       // 조건부 갱신으로 동시에 두 번 눌러도 한 번만 성공
       const { count } = await tx.emailVerification.updateMany({
@@ -139,7 +140,7 @@ export class AuthService {
     if (user) {
       // 가장 최근 가입 요청의 비밀번호 해시를 이어 받는다 (재발송 링크가 선점자 비밀번호를 적용하지 않게)
       const latest = await this.prisma.emailVerification.findFirst({
-        where: { userId: user.id },
+        where: { userId: user.id, purpose: 'signup' },
         orderBy: { createdAt: 'desc' },
       });
       await this.sendVerification(user, latest?.passwordHash ?? null, false);
@@ -238,7 +239,7 @@ export class AuthService {
     const now = this.clock.now();
     if (supersedeOlder) {
       await this.prisma.emailVerification.updateMany({
-        where: { userId: user.id, usedAt: null },
+        where: { userId: user.id, usedAt: null, purpose: 'signup' },
         data: { usedAt: now },
       });
     }

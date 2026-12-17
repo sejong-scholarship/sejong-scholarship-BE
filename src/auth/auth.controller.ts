@@ -49,7 +49,7 @@ export class AuthController {
   @ApiAcceptedResponse({ type: AcceptedDto })
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
-    description: 'VALIDATION_FAILED · EMAIL_DOMAIN_NOT_ALLOWED',
+    description: 'VALIDATION_FAILED',
   })
   @ApiTooManyRequestsResponse({
     type: ErrorResponseDto,

@@ -22,6 +22,13 @@ export class MeService {
       id: user.id,
       email: user.email,
       createdAt: user.createdAt.toISOString(),
+      studentVerification:
+        user.studentVerifiedAt && user.studentVerificationMethod
+          ? {
+              method: user.studentVerificationMethod,
+              verifiedAt: user.studentVerifiedAt.toISOString(),
+            }
+          : null,
     };
   }
 
@@ -63,6 +70,11 @@ export class MeService {
           email: `deleted+${userId}@invalid`,
           passwordHash: unusableHash,
           deletedAt: new Date(),
+          // 재학생 인증 정보도 삭제 (학번 해시·학교 메일). 같은 학번으로 다시 인증할 수 있게 비운다.
+          studentVerifiedAt: null,
+          studentVerificationMethod: null,
+          studentIdHash: null,
+          sjuEmail: null,
         },
       }),
     ]);

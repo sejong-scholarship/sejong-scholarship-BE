@@ -77,6 +77,8 @@ export interface Department {
   name: string;
   field: string | null;
   program_years: number;
+  /** 포털·공고 표기 별칭 (data/departments.json). 판정에는 쓰지 않는다. */
+  aliases?: readonly string[];
 }
 
 export type DepartmentIndex = ReadonlyMap<string, Department>;

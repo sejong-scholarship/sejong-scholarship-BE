@@ -15,6 +15,10 @@ export const MAIL_IP_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 export const LOGIN_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 // 로그인: IP 단독 (이메일을 바꿔 가며 시도하는 공격 방어), 탈퇴 비밀번호 확인: 사용자당
 export const LOGIN_IP_RULE: RateRule = { limit: 50, windowMs: 600_000 };
+// 포털 인증(STU-1): 포털 계정 잠금 방지가 목적이라 실패도 차감한다. 사용자 5회 · 학번(해시) 3회 · IP 20회 (10분).
+export const PORTAL_USER_RULE: RateRule = { limit: 5, windowMs: 600_000 };
+export const PORTAL_STUDENT_RULE: RateRule = { limit: 3, windowMs: 600_000 };
+export const PORTAL_IP_RULE: RateRule = { limit: 20, windowMs: 600_000 };
 export const DELETE_ME_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 
 // 프로세스 메모리 슬라이딩 윈도우. 서버가 여러 대가 되면 공유 저장소(Redis 등)로 바꿔야 한다.

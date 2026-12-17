@@ -58,7 +58,7 @@
             }
           },
           "400": {
-            "description": "VALIDATION_FAILED · EMAIL_DOMAIN_NOT_ALLOWED",
+            "description": "VALIDATION_FAILED",
             "content": {
               "application/json": {
                 "schema": {
@@ -454,6 +454,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "STUDENT_NOT_VERIFIED (재학생 인증 전)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -464,6 +474,231 @@
         "summary": "ME-3 프로필 저장 (전체 교체)",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/me/student-verification/portal": {
+      "post": {
+        "description": "포털 비밀번호는 이 요청 안에서만 쓰고 저장·로그 출력하지 않는다. 학번은 HMAC-SHA256 해시로만 저장. 응답의 prefill로 프로필 폼을 미리 채운다. 요청 제한: 사용자 10분 5회 · 학번 10분 3회 · IP 10분 20회 (실패도 차감).",
+        "operationId": "StudentVerificationController_verifyByPortal",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalVerifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalVerifiedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED · PORTAL_AUTH_FAILED (포털 로그인 실패)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NOT_ENROLLED (재학·휴학 아님)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "STUDENT_ID_IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PORTAL_UNAVAILABLE (포털 장애·응답 이상·PORTAL_AUTH_ENABLED=false)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "STU-1 포털 인증 (학번 + 포털 비밀번호)",
+        "tags": [
+          "student-verification"
+        ]
+      }
+    },
+    "/me/student-verification/email": {
+      "post": {
+        "operationId": "StudentVerificationController_requestEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SjuEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (@sju.ac.kr 주소가 아님)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "STU-2 학교 메일(@sju.ac.kr) 인증 링크 요청 (항상 같은 응답)",
+        "tags": [
+          "student-verification"
+        ]
+      }
+    },
+    "/me/student-verification/email/confirm": {
+      "post": {
+        "operationId": "StudentVerificationController_confirmEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmSjuEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "VALIDATION_FAILED · TOKEN_INVALID (없음·만료·사용됨·남의 토큰 구분 안 함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SJU_EMAIL_IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "STU-3 학교 메일 인증 확인",
+        "tags": [
+          "student-verification"
         ]
       }
     },
@@ -645,6 +880,16 @@
               }
             }
           },
+          "403": {
+            "description": "STUDENT_NOT_VERIFIED (재학생 인증 전)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "PROFILE_NOT_FOUND",
             "content": {
@@ -695,6 +940,16 @@
           },
           "401": {
             "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STUDENT_NOT_VERIFIED (재학생 인증 전)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1443,8 +1698,8 @@
         "properties": {
           "email": {
             "type": "string",
-            "example": "student@sju.ac.kr",
-            "description": "허용 도메인만 (ALLOWED_EMAIL_DOMAINS)"
+            "example": "student@example.com",
+            "description": "아무 메일 (도메인 제한 없음)"
           },
           "password": {
             "type": "string",
@@ -1550,6 +1805,26 @@
           "expiresIn"
         ]
       },
+      "StudentVerificationDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "portal",
+              "sju_email"
+            ]
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "method",
+          "verifiedAt"
+        ]
+      },
       "MeDto": {
         "type": "object",
         "properties": {
@@ -1564,12 +1839,23 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "studentVerification": {
+            "nullable": true,
+            "description": "재학생 인증 상태. 인증 전이면 null (PRD-008)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StudentVerificationDto"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "email",
-          "createdAt"
+          "createdAt",
+          "studentVerification"
         ]
       },
       "ProfileDataDto": {
@@ -1626,6 +1912,101 @@
         },
         "required": [
           "password"
+        ]
+      },
+      "PortalVerifyDto": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "example": "21000000",
+            "description": "학번 (숫자 6~12자리). 해시로만 저장"
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "포털 비밀번호. 이 요청 안에서만 쓰고 저장·로그 출력하지 않는다"
+          }
+        },
+        "required": [
+          "studentId",
+          "password"
+        ]
+      },
+      "PortalPrefillDto": {
+        "type": "object",
+        "properties": {
+          "departments": {
+            "description": "학과 코드. 포털 학과명을 못 찾으면 빈 배열",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gradeLevel": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "enrollmentStatus": {
+            "type": "string",
+            "enum": [
+              "enrolled",
+              "on_leave"
+            ],
+            "description": "프로필 enrollment_status"
+          }
+        },
+        "required": [
+          "departments"
+        ]
+      },
+      "PortalVerifiedDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "portal"
+            ]
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "prefill": {
+            "$ref": "#/components/schemas/PortalPrefillDto"
+          }
+        },
+        "required": [
+          "method",
+          "verifiedAt",
+          "prefill"
+        ]
+      },
+      "SjuEmailDto": {
+        "type": "object",
+        "properties": {
+          "sjuEmail": {
+            "type": "string",
+            "example": "student@sju.ac.kr",
+            "description": "@sju.ac.kr 주소만"
+          }
+        },
+        "required": [
+          "sjuEmail"
+        ]
+      },
+      "ConfirmSjuEmailDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "인증 링크의 token"
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "ScholarshipSummaryDto": {

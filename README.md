@@ -28,12 +28,19 @@ Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는
 
 ## 학생 인증 · 프로필 · 공고 API
 
-- `.env`에 `JWT_SECRET`(32자 이상, `openssl rand -hex 32`)이 있어야 서버가 뜬다. 나머지(`ALLOWED_EMAIL_DOMAINS` · `FR_ORIGIN` · `MAIL_MOCK` · `COOKIE_SECURE`)는 `.env.example` 참고.
+- `.env`에 `JWT_SECRET`(32자 이상, `openssl rand -hex 32`)이 있어야 서버가 뜬다. `STUDENT_ID_PEPPER`(32자 이상, 필수 — 학번 HMAC 키)도 필요하다. 나머지(`PORTAL_AUTH_ENABLED` · `FR_ORIGIN` · `MAIL_MOCK` · `COOKIE_SECURE`)는 `.env.example` 참고. 가입은 아무 메일로 가능하다.
 - 로컬에서는 `MAIL_MOCK=true`라 인증 메일 대신 **서버 로그**에 `[MAIL_MOCK] ... 인증 링크: http://localhost:5173/verify-email?token=...`이 찍힌다. 토큰을 `POST /auth/verify-email {token}`으로 보내면 인증된다. SMTP 발송은 배포 때 추가한다 (`MAIL_MOCK=false`는 아직 시작 실패).
 - access JWT는 15분, refresh는 `sjs_refresh` 쿠키(HttpOnly·SameSite=Lax·Path=`REFRESH_COOKIE_PATH`, 14일)로 매번 교체된다. FR이 `/api` 프록시를 쓰는 구조라 Path 기본값은 `/api/auth`, BE를 직접 호출하는 환경이면 `/auth`로 지정한다 (쿠키 Path는 브라우저가 보는 URL 기준). 요청 제한은 서버 메모리라 인스턴스가 여러 대면 공유 저장소가 필요하다. 프록시 뒤에서는 `TRUST_PROXY_HOPS`(프록시 개수, 정수, 기본 0)를 맞춰야 IP 기준 제한이 제대로 동작한다 (`trust proxy`에 `true`는 쓰지 않는다). 개수를 잘못 잡으면 모든 요청이 한 IP로 묶이거나 IP를 위조당한다. `NODE_ENV=production`에서는 `MAIL_MOCK=true`이거나 (`FR_ORIGIN`이 https인데 `COOKIE_SECURE=false`)이면 시작하지 않는다.
 - CORS는 `FR_ORIGIN` 하나만 쿠키 포함으로 허용한다.
 - 프로필 검증용 JSON Schema: `schemas/profile.v1.schema.json`은 pipeline 레포 `schema/profile.v1.schema.json`의 **사본**이다 (원본은 pipeline, 여기서 고치지 않는다). 서버는 `client_only`를 뺀 형태로 검증하고, `client_only`·소득분위·특수자격 키가 있으면 400 `SENSITIVE_FIELD_REJECTED`.
 - 관리자 공고 등록(`POST /admin/notices`)은 multipart로 PDF 최대 3개(각 20MB, `%PDF-` 확인)를 받아 텍스트만 추출해 저장한다. 원본 PDF는 저장하지 않는다.
+
+## 재학생 인증 (PRD-008)
+
+- 가입은 아무 메일, **프로필 저장(ME-3)·맞춤 판정(JDG-1·2)은 재학생 인증 후**(403 `STUDENT_NOT_VERIFIED`). 인증은 둘 중 하나: ① 포털 인증 `POST /me/student-verification/portal {studentId, password}` ② 학교 메일 `POST /me/student-verification/email {sjuEmail}`(`@sju.ac.kr`만) → 링크 → `POST /me/student-verification/email/confirm {token}`. 상태는 `GET /me`의 `studentVerification`.
+- 포털 인증은 비공식 라이브러리 `pro-sejongpeia`(버전 **고정**, 게시 14일 이상 지난 것만 올린다)로 세종대 포털에 1회 로그인한다. 라이브러리는 `PortalAuthenticator` 인터페이스 뒤에 있고 테스트·e2e는 가짜 구현을 쓴다 (실제 포털에는 요청하지 않는다). 포털 비밀번호는 그 요청 안에서만 쓰고 DB·로그·에러 응답에 남기지 않는다. 학번은 `HMAC-SHA256(STUDENT_ID_PEPPER, 학번)`으로만 저장하고 이름·연락처는 저장하지 않는다. 요청 제한은 사용자 5회·학번 3회·IP 20회(10분, 실패도 차감, 포털 계정 잠금 방지). `PORTAL_AUTH_ENABLED=false`면 503.
+- 기존 `@sju.ac.kr` 인증 계정은 마이그레이션(`student_verification`)에서 학교 메일 방식으로 인증 처리된다.
+- 학교 메일 인증 링크는 `{FR_ORIGIN}/verify-student-email?token=...` (가입 확인 링크 `/verify-email`과 별개). `MAIL_MOCK=true`면 서버 로그에 찍힌다.
 
 ## 맞춤 판정 (자격요건 판정 엔진)
 
