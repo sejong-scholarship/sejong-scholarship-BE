@@ -8,8 +8,9 @@ import {
 
 const REQUEST_TIMEOUT_SECONDS = 15;
 
-// pro-sejongpeia 통합 인증(authenticate = 포털 로그인 1회 + DHC 학생 정보 + SIS 보조 조회).
-// 결과에서 major·grade·status만 꺼내고 나머지(이름·이메일·전화번호 등)는 버린다.
+// pro-sejongpeia DHC 인증(authenticateDhc = 포털 로그인 1회 + classic 고전독서 페이지의 학생 정보).
+// 통합 authenticate(SIS 연락처·포털 메인 조회 포함)는 불필요한 요청과 개인정보를 늘리므로 쓰지 않는다.
+// 결과에서 studentId·major·grade·status만 꺼내고 나머지(이름·이메일·전화번호 등)는 버린다.
 // 라이브러리는 거부된 로그인을 재시도하지 않지만, 시간 초과 재시도는 끈다 (maxRetry 1) — 포털 계정 잠금 방지.
 @Injectable()
 export class ProSejongpeiaAuthenticator implements PortalAuthenticator {
@@ -24,8 +25,9 @@ export class ProSejongpeiaAuthenticator implements PortalAuthenticator {
     password: string,
   ): Promise<PortalProfile> {
     try {
-      const result = await this.client.authenticate(studentId, password);
+      const result = await this.client.authenticateDhc(studentId, password);
       return {
+        studentId: result.studentId,
         major: result.major,
         grade: result.grade,
         status: result.status,
@@ -42,9 +44,10 @@ export function classify(e: unknown): PortalAuthError {
   if (e instanceof SejongAuthError) {
     switch (e.code) {
       case ErrorCode.AUTHENTICATION_FAILED:
-      case ErrorCode.ACCOUNT_LOCKED:
       case ErrorCode.INVALID_INPUT:
         return new PortalAuthError('auth_failed', e.code);
+      case ErrorCode.ACCOUNT_LOCKED:
+        return new PortalAuthError('account_locked', e.code);
       case ErrorCode.ACCOUNT_UNAVAILABLE:
         return new PortalAuthError('account_unavailable', e.code);
       default:

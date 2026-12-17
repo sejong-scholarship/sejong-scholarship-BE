@@ -8,7 +8,7 @@ import { CLOCK, type Clock } from '../common/clock.js';
 import type { Env } from '../config/env.validation.js';
 import { MAIL_SENDER, type MailSender } from '../mail/mail-sender.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { normalizeEmail } from './email.js';
+import { isSjuEmail, normalizeEmail, normalizeSjuEmail } from './email.js';
 import { hashPassword, passwordProblem, verifyPassword } from './password.js';
 import {
   LOGIN_IP_RULE,
@@ -112,14 +112,14 @@ export class AuthService {
     ) {
       throw tokenInvalid();
     }
-    await this.prisma.$transaction(async (tx) => {
+    const verified = await this.prisma.$transaction(async (tx) => {
       // 조건부 갱신으로 동시에 두 번 눌러도 한 번만 성공
       const { count } = await tx.emailVerification.updateMany({
         where: { id: row.id, usedAt: null },
         data: { usedAt: now },
       });
       if (count !== 1) throw tokenInvalid();
-      await tx.user.updateMany({
+      const updated = await tx.user.updateMany({
         where: { id: row.userId, emailVerifiedAt: null },
         // 가입 요청 때 받은 비밀번호를 이 시점에 적용 (옛 행은 null → 그대로)
         data: {
@@ -127,7 +127,49 @@ export class AuthService {
           ...(row.passwordHash ? { passwordHash: row.passwordHash } : {}),
         },
       });
+      return updated.count === 1;
     });
+    if (verified) await this.autoVerifySjuEmail(row.userId, row.user.email, now);
+  }
+
+  // 가입 메일이 @sju.ac.kr이고 방금 메일 인증을 마쳤다면 재학생 인증(sju_email)도 함께 한다 (PRD-008).
+  // 다른 계정이 이미 같은 sju_email(별칭 정규화 기준)로 인증했다면 자동 인증만 건너뛴다 — 가입 인증은 이미 성공했다.
+  private async autoVerifySjuEmail(
+    userId: string,
+    signupEmail: string,
+    now: Date,
+  ): Promise<void> {
+    const email = normalizeEmail(signupEmail);
+    if (!isSjuEmail(email)) return;
+    const sjuEmail = normalizeSjuEmail(email);
+    if (!sjuEmail) return;
+    try {
+      const taken = await this.prisma.user.findFirst({
+        where: { sjuEmail, id: { not: userId } },
+        select: { id: true },
+      });
+      if (taken) return;
+      await this.prisma.user.updateMany({
+        where: { id: userId, deletedAt: null, studentVerifiedAt: null },
+        data: {
+          studentVerifiedAt: now,
+          studentVerificationMethod: 'sju_email',
+          sjuEmail,
+        },
+      });
+    } catch (e) {
+      // 동시에 같은 sju_email로 인증한 다른 계정(P2002)이면 건너뛴다. 그 밖의 오류도 가입 인증을 실패시키지 않는다.
+      if (
+        !(
+          e instanceof Prisma.PrismaClientKnownRequestError &&
+          e.code === 'P2002'
+        )
+      ) {
+        this.logger.error(
+          `가입 시 학교 메일 자동 재학생 인증 실패: ${e instanceof Error ? e.name : 'unknown'}`,
+        );
+      }
+    }
   }
 
   // AUTH-3. 결과는 항상 같다.

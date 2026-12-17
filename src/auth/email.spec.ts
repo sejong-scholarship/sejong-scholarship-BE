@@ -1,4 +1,4 @@
-import { isSjuEmail, normalizeEmail } from './email.js';
+import { isSjuEmail, normalizeEmail, normalizeSjuEmail } from './email.js';
 
 describe('email', () => {
   it('normalizeEmail은 공백 제거 + 소문자', () => {
@@ -13,5 +13,13 @@ describe('email', () => {
     expect(isSjuEmail('a@xsju.ac.kr')).toBe(false);
     expect(isSjuEmail('@sju.ac.kr')).toBe(false);
     expect(isSjuEmail('nodomain')).toBe(false);
+  });
+
+  it('normalizeSjuEmail은 소문자 + 로컬 파트의 + 이하 제거', () => {
+    expect(normalizeSjuEmail(' A+tag@Sju.ac.kr ')).toBe('a@sju.ac.kr');
+    expect(normalizeSjuEmail('a+b+c@sju.ac.kr')).toBe('a@sju.ac.kr');
+    expect(normalizeSjuEmail('a@sju.ac.kr')).toBe('a@sju.ac.kr');
+    expect(normalizeSjuEmail('+x@sju.ac.kr')).toBeNull();
+    expect(normalizeSjuEmail('nodomain')).toBeNull();
   });
 });

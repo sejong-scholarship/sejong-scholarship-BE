@@ -43,7 +43,9 @@ describe('HttpExceptionFilter', () => {
   });
 
   it('ApiException은 code와 추가 필드를 그대로', () => {
-    const out = run(new ApiException(409, 'RUN_IN_PROGRESS', '이미', { run: { id: 'x' } }));
+    const out = run(
+      new ApiException(409, 'RUN_IN_PROGRESS', '이미', { run: { id: 'x' } }),
+    );
     expect(out).toEqual({
       status: 409,
       body: {
@@ -60,7 +62,9 @@ describe('HttpExceptionFilter', () => {
   });
 
   it('알 수 없는 오류 → 500 INTERNAL_ERROR, 내부 메시지는 응답 대신 로그로', () => {
-    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
     const out = run(new Error('db password is hunter2'));
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
@@ -71,6 +75,54 @@ describe('HttpExceptionFilter', () => {
         code: 'INTERNAL_ERROR',
         message: '서버 오류가 발생했습니다',
       },
+    });
+  });
+
+  describe('깨진 JSON 본문 오류 (본문 조각 비노출)', () => {
+    const FIXED = '요청 본문이 올바른 JSON이 아닙니다';
+    it.each([
+      [
+        'cause가 SyntaxError',
+        new BadRequestException(
+          new SyntaxError(
+            `Unexpected token 'L', ..."password":Leak"... is not valid JSON`,
+          ),
+        ),
+      ],
+      [
+        '메시지가 V8 JSON 오류 형태',
+        new BadRequestException(
+          `Unexpected token 'p', "password=L"... is not valid JSON`,
+        ),
+      ],
+      [
+        '위치형 메시지',
+        new BadRequestException(
+          `Expected ',' or '}' after property value in JSON at position 8`,
+        ),
+      ],
+      [
+        'type이 entity.parse.failed',
+        new BadRequestException('x', {
+          cause: Object.assign(new Error('secretfragment'), {
+            type: 'entity.parse.failed',
+          }),
+        }),
+      ],
+    ])('%s → 고정 문구', (_name, ex) => {
+      const out = run(ex);
+      expect(out.status).toBe(400);
+      expect(out.body.message).toBe(FIXED);
+      expect(JSON.stringify(out.body)).not.toMatch(
+        /Leak|password=|secretfragment/,
+      );
+    });
+
+    it('일반 검증 오류 메시지는 그대로', () => {
+      expect(
+        run(new BadRequestException('studentId는 숫자여야 합니다')).body
+          .message,
+      ).toBe('studentId는 숫자여야 합니다');
     });
   });
 });

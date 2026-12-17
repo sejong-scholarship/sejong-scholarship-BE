@@ -1,13 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
-import { isSjuEmail, normalizeEmail } from '../auth/email.js';
+import {
+  isSjuEmail,
+  normalizeEmail,
+  normalizeSjuEmail,
+} from '../auth/email.js';
 import {
   MAIL_EMAIL_RULE,
   MAIL_IP_RULE,
-  PORTAL_IP_RULE,
-  PORTAL_STUDENT_RULE,
-  PORTAL_USER_RULE,
   RateLimiter,
 } from '../auth/rate-limiter.js';
 import { generateToken, hashToken } from '../auth/tokens.js';
@@ -17,8 +18,10 @@ import type { Env } from '../config/env.validation.js';
 import { loadDepartments, type DepartmentIndex } from '../matching/index.js';
 import { MAIL_SENDER, type MailSender } from '../mail/mail-sender.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PortalGuard, type PortalOutcome } from './portal-guard.js';
 import {
   PORTAL_AUTHENTICATOR,
+  type PortalAuthError,
   type PortalAuthenticator,
 } from './portal-authenticator.js';
 import { departmentCodesFor, gradeLevelOf } from './portal-mapping.js';
@@ -37,6 +40,7 @@ export class StudentVerificationService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
     private readonly limiter: RateLimiter,
+    private readonly portalGuard: PortalGuard,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(MAIL_SENDER) private readonly mail: MailSender,
     @Inject(PORTAL_AUTHENTICATOR) private readonly portal: PortalAuthenticator,
@@ -56,26 +60,28 @@ export class StudentVerificationService {
         '포털 인증을 사용할 수 없습니다. 학교 메일 인증을 이용해 주세요',
       );
     }
-    const studentIdHash = hashStudentId(
-      this.config.get('STUDENT_ID_PEPPER', { infer: true }),
-      studentId,
-    );
-    // 포털 계정 잠금을 막으려고 포털을 부르기 전에 차감한다 (실패해도 돌려주지 않음). 학번은 해시로만 키로 쓴다.
-    this.limiter.consume([
-      { key: `stu:portal:user:${userId}`, rule: PORTAL_USER_RULE },
-      { key: `stu:portal:id:${studentIdHash}`, rule: PORTAL_STUDENT_RULE },
-      { key: `stu:portal:ip:${ip}`, rule: PORTAL_IP_RULE },
-    ]);
+    const pepper = this.config.get('STUDENT_ID_PEPPER', { infer: true });
+    // 입력 학번의 해시는 제한·잠금 키로만 쓴다. 저장하는 해시는 포털이 돌려준 학번으로 만든다.
+    const inputHash = hashStudentId(pepper, studentId);
+    // 포털을 부르기 전에 서킷 브레이커·학번 잠금·실패 횟수·요청 제한을 확인·차감한다 (portal-guard.ts).
+    this.portalGuard.beforeCall(inputHash, userId, ip);
 
     let result;
     try {
       result = await verifyWithPortal(this.portal, studentId, password);
     } catch (e) {
       if (e instanceof ApiException) {
-        this.logger.warn(`포털 인증 거부: code=${e.code}`); // 학번·비밀번호·사용자 정보 없음
+        // detail은 라이브러리 오류 코드(비밀 아님). 학번·비밀번호·사용자 정보는 싣지 않는다.
+        const detail = (e.cause as PortalAuthError | undefined)?.detail;
+        this.logger.warn(
+          `포털 인증 거부: code=${e.code}${detail ? ` detail=${detail}` : ''}`,
+        );
       }
+      this.portalGuard.afterCall(inputHash, outcomeOf(e));
       throw e;
     }
+    this.portalGuard.afterCall(inputHash, 'success');
+    const studentIdHash = hashStudentId(pepper, result.studentId);
 
     const now = this.clock.now();
     try {
@@ -85,14 +91,16 @@ export class StudentVerificationService {
           select: { id: true },
         });
         if (other) throw studentIdInUse();
-        await tx.user.update({
-          where: { id: userId },
+        // 탈퇴와 겹쳐도 탈퇴한 계정에는 쓰지 않는다
+        const { count } = await tx.user.updateMany({
+          where: { id: userId, deletedAt: null },
           data: {
             studentVerifiedAt: now,
             studentVerificationMethod: 'portal',
             studentIdHash,
           },
         });
+        if (count !== 1) throw accountGone();
       });
     } catch (e) {
       if (
@@ -122,8 +130,17 @@ export class StudentVerificationService {
     rawEmail: string,
     ip: string,
   ): Promise<void> {
-    const email = normalizeEmail(rawEmail);
+    const email = normalizeEmail(rawEmail); // 메일은 입력한 주소(소문자)로 보낸다
     if (!isSjuEmail(email)) {
+      throw new ApiException(
+        400,
+        'VALIDATION_FAILED',
+        'sjuEmail은 @sju.ac.kr 주소여야 합니다',
+      );
+    }
+    // 중복 검사·저장은 별칭(+태그)을 걷어낸 정규화 값으로 한다 (a+1@, a+2@로 한 사서함을 여러 계정이 쓰는 것 방지)
+    const canonical = normalizeSjuEmail(email);
+    if (!canonical) {
       throw new ApiException(
         400,
         'VALIDATION_FAILED',
@@ -132,11 +149,11 @@ export class StudentVerificationService {
     }
     this.limiter.consume([
       { key: `stu:mail:user:${userId}`, rule: MAIL_EMAIL_RULE },
-      { key: `stu:mail:email:${email}`, rule: MAIL_EMAIL_RULE },
+      { key: `stu:mail:email:${canonical}`, rule: MAIL_EMAIL_RULE },
       { key: `stu:mail:ip:${ip}`, rule: MAIL_IP_RULE },
     ]);
     const taken = await this.prisma.user.findFirst({
-      where: { sjuEmail: email, id: { not: userId } },
+      where: { sjuEmail: canonical, id: { not: userId } },
       select: { id: true },
     });
     if (taken) {
@@ -155,7 +172,7 @@ export class StudentVerificationService {
       data: {
         userId,
         purpose: 'student_email',
-        targetEmail: email,
+        targetEmail: canonical,
         tokenHash: hashToken(token),
         expiresAt: new Date(now.getTime() + VERIFICATION_TTL_MS),
       },
@@ -189,7 +206,7 @@ export class StudentVerificationService {
     ) {
       throw tokenInvalid();
     }
-    const sjuEmail = row.targetEmail;
+    const sjuEmail = normalizeSjuEmail(row.targetEmail) ?? row.targetEmail;
     try {
       await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.emailVerification.updateMany({
@@ -197,14 +214,16 @@ export class StudentVerificationService {
           data: { usedAt: now },
         });
         if (count !== 1) throw tokenInvalid();
-        await tx.user.update({
-          where: { id: userId },
+        // 탈퇴와 겹쳐도 탈퇴한 계정에는 쓰지 않는다
+        const updated = await tx.user.updateMany({
+          where: { id: userId, deletedAt: null },
           data: {
             studentVerifiedAt: now,
             studentVerificationMethod: 'sju_email',
             sjuEmail,
           },
         });
+        if (updated.count !== 1) throw accountGone();
       });
     } catch (e) {
       if (
@@ -224,6 +243,25 @@ export class StudentVerificationService {
 
 function studentIdInUse(): ApiException {
   return new ApiException(409, 'STUDENT_ID_IN_USE', '이미 인증된 학번입니다');
+}
+
+function accountGone(): ApiException {
+  return new ApiException(401, 'UNAUTHORIZED', '인증이 필요합니다');
+}
+
+// 포털 호출 결과를 서킷 브레이커·실패 횟수용 분류로
+function outcomeOf(e: unknown): PortalOutcome {
+  if (!(e instanceof ApiException)) return 'other';
+  switch (e.code) {
+    case 'PORTAL_AUTH_FAILED':
+      return 'auth_failed';
+    case 'PORTAL_ACCOUNT_LOCKED':
+      return 'locked';
+    case 'PORTAL_UNAVAILABLE':
+      return 'unavailable';
+    default:
+      return 'other';
+  }
 }
 
 function tokenInvalid(): ApiException {

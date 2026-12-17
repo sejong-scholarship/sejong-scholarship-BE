@@ -38,7 +38,13 @@ Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는
 ## 재학생 인증 (PRD-008)
 
 - 가입은 아무 메일, **프로필 저장(ME-3)·맞춤 판정(JDG-1·2)은 재학생 인증 후**(403 `STUDENT_NOT_VERIFIED`). 인증은 둘 중 하나: ① 포털 인증 `POST /me/student-verification/portal {studentId, password}` ② 학교 메일 `POST /me/student-verification/email {sjuEmail}`(`@sju.ac.kr`만) → 링크 → `POST /me/student-verification/email/confirm {token}`. 상태는 `GET /me`의 `studentVerification`.
-- 포털 인증은 비공식 라이브러리 `pro-sejongpeia`(버전 **고정**, 게시 14일 이상 지난 것만 올린다)로 세종대 포털에 1회 로그인한다. 라이브러리는 `PortalAuthenticator` 인터페이스 뒤에 있고 테스트·e2e는 가짜 구현을 쓴다 (실제 포털에는 요청하지 않는다). 포털 비밀번호는 그 요청 안에서만 쓰고 DB·로그·에러 응답에 남기지 않는다. 학번은 `HMAC-SHA256(STUDENT_ID_PEPPER, 학번)`으로만 저장하고 이름·연락처는 저장하지 않는다. 요청 제한은 사용자 5회·학번 3회·IP 20회(10분, 실패도 차감, 포털 계정 잠금 방지). `PORTAL_AUTH_ENABLED=false`면 503.
+- 포털 인증은 비공식 라이브러리 `pro-sejongpeia`(버전 **고정**, 게시 14일 이상 지난 것만 올린다)로 세종대 포털에 1회 로그인한다. 라이브러리는 `PortalAuthenticator` 인터페이스 뒤에 있고 테스트·e2e는 가짜 구현을 쓴다 (실제 포털에는 요청하지 않는다). 포털 비밀번호는 그 요청 안에서만 쓰고 DB·로그·에러 응답에 남기지 않는다. 학번은 `HMAC-SHA256(STUDENT_ID_PEPPER, 학번)`으로만 저장하고 이름·연락처는 저장하지 않는다. 요청 제한은 사용자 5회·학번 3회·IP 20회(10분, 실패도 차감, 포털 계정 잠금 방지)에 더해 학번(해시)당 **실패** 24시간 5회, 포털 요청 전체 분당 20회, 포털이 `ACCOUNT_LOCKED`를 주면 그 학번 24시간 차단(403 `PORTAL_ACCOUNT_LOCKED`), 서킷 브레이커(연속 `PORTAL_UNAVAILABLE` 5회 → 5분간 STU-1 즉시 503)가 있다. **모두 프로세스 메모리 기반**이라 서버를 재시작하면 초기화되고 서버가 여러 대면 한도가 대수만큼 늘어난다 — 여러 대로 늘리기 전에 공유 저장소(Redis 등)로 옮긴다. `PORTAL_AUTH_ENABLED=false`면 503.
+- 포털 어댑터는 라이브러리의 `authenticateDhc`(로그인 + classic 학생 정보)만 쓴다 (SIS·포털 메인·연락처 조회 없음). 포털이 돌려준 학번이 입력과 다르면 400 `PORTAL_AUTH_FAILED`, 같으면 포털 값으로 해시한다. `@sju.ac.kr`로 가입해 메일 인증을 마치면 재학생 인증(`sju_email`)도 자동으로 된다. `sju_email`은 소문자 + `+태그` 제거 값으로 저장·중복 검사한다.
+- **보안 운영 메모**
+  - 포털 서버가 약한 TLS만 받아 라이브러리가 `@SECLEVEL=1`을 강제한다 (포털 쪽 한계). 인증서 검증은 켜져 있다 (`sslVerification: true`, 단위 테스트가 고정).
+  - 라이브러리는 307/308 리다이렉트를 따라갈 수 있어, 포털이 장악되면 POST 본문(비밀번호)이 다른 곳으로 갈 수 있다. 포털 장악 시에만 의미 있는 위험이라 **수용**한다.
+  - `STUDENT_ID_PEPPER`를 잃어버리면 저장된 학번 해시를 비교할 수 없다 (같은 학번 중복 차단이 깨진다). 안전한 곳에 **백업**하고 바꾸지 않는다.
+  - 배포 환경에 `NODE_TLS_REJECT_UNAUTHORIZED=0`과 `--tls-min-v1.0`(Node 옵션)을 **절대 설정하지 않는다** — 전체 TLS 검증·최소 버전을 약화시킨다.
 - 기존 `@sju.ac.kr` 인증 계정은 마이그레이션(`student_verification`)에서 학교 메일 방식으로 인증 처리된다.
 - 학교 메일 인증 링크는 `{FR_ORIGIN}/verify-student-email?token=...` (가입 확인 링크 `/verify-email`과 별개). `MAIL_MOCK=true`면 서버 로그에 찍힌다.
 

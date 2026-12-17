@@ -9,7 +9,7 @@ import {
 } from './helpers.js';
 
 // 포털 비밀번호가 어떤 응답·로그·DB에도 남지 않는지 (agent-rules 데이터·보안).
-const SECRET = 'LeakCanary-Pw-7q4x9z';
+const SECRET = 'LeakCanary-Pw-7q4x9z'; // gitleaks:allow
 const SID = '21000002';
 
 describe('포털 비밀번호 비노출 (e2e)', () => {
@@ -123,6 +123,11 @@ describe('포털 비밀번호 비노출 (e2e)', () => {
     // 7) 깨진 JSON (본문 일부가 파서 오류 메시지에 실릴 수 있는 경로)
     await post(`{"studentId":"${SID}","password":"${SECRET}"`, true);
     await post(`{"studentId":"${SID}","password":"${SECRET}",}`, true);
+    // 따옴표 없는 값, 폼 인코딩 본문을 JSON으로 보낸 경우 (파서 오류 메시지에 본문 조각이 실린다)
+    await post(`{"studentId":"${SID}","password":${SECRET}}`, true);
+    await post(`{"password":${SECRET}`, true);
+    await post(`password=${SECRET}&studentId=${SID}`, true);
+    await post(`studentId=${SID}&password=${SECRET}`, true);
     // 8) 429
     ctx.portal.result = new PortalAuthError('auth_failed');
     for (let i = 0; i < 4; i++)
@@ -155,6 +160,12 @@ describe('포털 비밀번호 비노출 (e2e)', () => {
     expect(
       bodies.some((b) => b.startsWith('[400,') && b.includes('JSON')),
     ).toBe(true);
+    // 깨진 JSON 400은 고정 문구만 돌려준다 (본문 조각 없음)
+    const broken = bodies.filter((b) => b.includes('올바른 JSON이 아닙니다'));
+    expect(broken.length).toBeGreaterThanOrEqual(6);
+    // 파서 오류 메시지의 본문 조각(비밀번호 앞부분)도 나오지 않는다
+    expect(responses).not.toContain(SECRET.slice(0, 6));
+    expect(logs).not.toContain(SECRET.slice(0, 6));
   });
 
   it('요청 DTO를 문자열·JSON으로 만들어도 비밀번호가 나오지 않는다', async () => {

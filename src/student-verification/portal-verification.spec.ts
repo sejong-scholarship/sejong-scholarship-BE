@@ -6,8 +6,9 @@ import {
 } from './portal-authenticator.js';
 import { verifyWithPortal } from './portal-verification.js';
 
-const PW = 'S3cret-portal-pw!';
+const PW = 'S3cret-portal-pw!'; // gitleaks:allow
 const ok: PortalProfile = {
+  studentId: '21000000',
   major: '컴퓨터공학과',
   grade: '3학년',
   status: '재학',
@@ -152,5 +153,71 @@ describe('verifyWithPortal', () => {
       expect(dump).not.toContain(PW);
       expect(dump).not.toContain('21000000');
     }
+  });
+
+  it('ACCOUNT_LOCKED는 403 PORTAL_ACCOUNT_LOCKED', async () => {
+    const e = await failure(
+      verifyWithPortal(
+        fake(() =>
+          Promise.reject(
+            new PortalAuthError('account_locked', 'ACCOUNT_LOCKED'),
+          ),
+        ),
+        '21000000',
+        PW,
+      ),
+    );
+    expect(e.getStatus()).toBe(403);
+    expect(e.code).toBe('PORTAL_ACCOUNT_LOCKED');
+    expect(e.message).toBe(
+      '포털 계정이 잠겼습니다 — 포털에서 비밀번호를 재설정하세요',
+    );
+  });
+
+  it('포털이 돌려준 학번이 다르면 400 PORTAL_AUTH_FAILED (503 아님)', async () => {
+    const e = await failure(
+      verifyWithPortal(
+        fake(() => Promise.resolve({ ...ok, studentId: '21999999' })),
+        '21000000',
+        PW,
+      ),
+    );
+    expect(e.getStatus()).toBe(400);
+    expect(e.code).toBe('PORTAL_AUTH_FAILED');
+  });
+
+  it('학번 비교는 공백·대소문자를 정규화하고, 결과에는 포털 값(정규화)을 싣는다', async () => {
+    const r = await verifyWithPortal(
+      fake(() => Promise.resolve({ ...ok, studentId: ' 2100a000 ' })),
+      '2100A000',
+      PW,
+    );
+    expect(r.studentId).toBe('2100a000');
+  });
+
+  it('포털 학번이 비어 있으면 거부', async () => {
+    const e = await failure(
+      verifyWithPortal(
+        fake(() => Promise.resolve({ ...ok, studentId: '' })),
+        '21000000',
+        PW,
+      ),
+    );
+    expect(e.code).toBe('PORTAL_AUTH_FAILED');
+  });
+
+  it('PortalAuthError는 cause로 남겨 서버 로그에서 detail을 볼 수 있다', async () => {
+    const e = await failure(
+      verifyWithPortal(
+        fake(() =>
+          Promise.reject(
+            new PortalAuthError('unavailable', 'CONNECTION_FAILED'),
+          ),
+        ),
+        '21000000',
+        PW,
+      ),
+    );
+    expect((e.cause as PortalAuthError).detail).toBe('CONNECTION_FAILED');
   });
 });

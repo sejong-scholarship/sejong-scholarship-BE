@@ -1,2 +1,3 @@
-# 오탐: 포털 비밀번호 비노출 e2e 테스트의 가짜 카나리아 값 (실제 비밀 아님). 이 한 건만 허용.
+# 과거 커밋 df0d7ef의 카나리아 줄 한 건만 허용 (그 시점엔 인라인 `gitleaks:allow`가 없었다). 현재 파일의 줄은 인라인 주석으로 허용한다.
+# 히스토리를 다시 쓰지 않으므로 필요한 항목이다. 스쿼시 머지로 df0d7ef가 main에 남지 않으면 이 파일을 지워도 된다.
 df0d7ef8b80faa90e644bf1e76a32847fef10027:test/portal-password-leak.e2e-spec.ts:generic-api-key:12

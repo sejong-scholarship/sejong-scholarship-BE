@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PORTAL_AUTHENTICATOR } from './portal-authenticator.js';
+import { PortalGuard } from './portal-guard.js';
 import { ProSejongpeiaAuthenticator } from './pro-sejongpeia.authenticator.js';
 import { StudentVerificationController } from './student-verification.controller.js';
 import { StudentVerificationService } from './student-verification.service.js';
@@ -9,6 +10,7 @@ import { StudentVerificationService } from './student-verification.service.js';
   controllers: [StudentVerificationController],
   providers: [
     StudentVerificationService,
+    PortalGuard,
     { provide: PORTAL_AUTHENTICATOR, useClass: ProSejongpeiaAuthenticator },
   ],
 })

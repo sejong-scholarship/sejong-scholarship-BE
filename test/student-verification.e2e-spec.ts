@@ -12,7 +12,7 @@ import {
 
 const PEPPER = 'e2e-student-id-pepper-e2e-student-id-pepper';
 const SID = '21000001';
-const PORTAL_PW = 'PortalPw-ZZ-9f3k2'; // 가짜 비밀번호
+const PORTAL_PW = 'PortalPw-ZZ-9f3k2'; // gitleaks:allow 가짜 비밀번호
 const hashOf = (sid: string) =>
   createHmac('sha256', PEPPER).update(sid).digest('hex');
 
@@ -267,6 +267,99 @@ describe('재학생 인증 (e2e)', () => {
       expect(ctx.portal.calls).toHaveLength(20);
     });
 
+    it('ACCOUNT_LOCKED → 403 PORTAL_ACCOUNT_LOCKED, 같은 학번은 24시간 포털을 부르지 않고 막는다', async () => {
+      const { accessToken } = await unverified('a@gmail.com');
+      ctx.portal.result = new PortalAuthError('account_locked', 'ACCOUNT_LOCKED');
+      const res = await portal(accessToken).expect(403);
+      expect(res.body.code).toBe('PORTAL_ACCOUNT_LOCKED');
+      expect(res.body.message).toContain('비밀번호를 재설정');
+      ctx.portal.calls.length = 0;
+      await portal(accessToken).expect(403);
+      expect(ctx.portal.calls).toHaveLength(0);
+      ctx.clock.offsetMs = 24 * 3_600_000 + 1000;
+      await portal(accessToken).expect(403);
+      expect(ctx.portal.calls).toHaveLength(1);
+    });
+
+    it('학번당 실패 24시간 5회: 10분 제한과 별개로 6번째는 429', async () => {
+      const { accessToken } = await unverified('a@gmail.com');
+      ctx.portal.result = new PortalAuthError('auth_failed');
+      for (let i = 0; i < 5; i++) {
+        await portal(accessToken).expect(400);
+        ctx.clock.offsetMs += 11 * 60_000;
+      }
+      await portal(accessToken).expect(429);
+      expect(ctx.portal.calls).toHaveLength(5);
+    });
+
+    it('연속 포털 장애 5회 → STU-1이 5분 동안 즉시 503 (포털을 부르지 않는다)', async () => {
+      ctx.portal.result = new PortalAuthError('unavailable', 'CONNECTION_FAILED');
+      for (let i = 0; i < 5; i++) {
+        const { accessToken } = await unverified(`d${i}@gmail.com`);
+        await portal(accessToken, {
+          studentId: `2200000${i}`,
+          password: PORTAL_PW,
+        }).expect(503);
+      }
+      expect(ctx.portal.calls).toHaveLength(5);
+      const { accessToken } = await unverified('e@gmail.com');
+      const res = await portal(accessToken, {
+        studentId: '22000009',
+        password: PORTAL_PW,
+      }).expect(503);
+      expect(res.body.code).toBe('PORTAL_UNAVAILABLE');
+      expect(ctx.portal.calls).toHaveLength(5);
+    });
+
+    it('포털이 다른 학번을 돌려주면 400 PORTAL_AUTH_FAILED, 인증·저장되지 않는다', async () => {
+      const { accessToken, userId } = await unverified('a@gmail.com');
+      ctx.portal.result = {
+        studentId: '29999999',
+        major: '컴퓨터공학과',
+        grade: '3학년',
+        status: '재학',
+      };
+      const res = await portal(accessToken).expect(400);
+      expect(res.body.code).toBe('PORTAL_AUTH_FAILED');
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(user.studentIdHash).toBeNull();
+      expect(user.studentVerifiedAt).toBeNull();
+    });
+
+    it('해시는 포털이 돌려준 학번(정규화)으로 만든다', async () => {
+      const { accessToken, userId } = await unverified('a@gmail.com');
+      ctx.portal.result = {
+        studentId: ` ${SID} `,
+        major: '컴퓨터공학과',
+        grade: '3학년',
+        status: '재학',
+      };
+      await portal(accessToken).expect(200);
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(user.studentIdHash).toBe(hashOf(SID));
+    });
+
+    it('인증 처리 중 탈퇴한 계정에는 쓰지 않는다 (401)', async () => {
+      const { accessToken, userId } = await unverified('a@gmail.com');
+      ctx.portal.result = { major: '컴퓨터공학과', grade: '3학년', status: '재학' };
+      const orig = ctx.portal.authenticate.bind(ctx.portal);
+      ctx.portal.authenticate = async (sid, pw) => {
+        await ctx.prisma.user.update({
+          where: { id: userId },
+          data: { deletedAt: new Date() },
+        });
+        return orig(sid, pw);
+      };
+      try {
+        await portal(accessToken).expect(401);
+      } finally {
+        ctx.portal.authenticate = orig;
+      }
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(user.studentVerifiedAt).toBeNull();
+      expect(user.studentIdHash).toBeNull();
+    });
+
     it('시간 경과 후에는 제한이 풀린다', async () => {
       const { accessToken } = await unverified('a@gmail.com');
       ctx.portal.result = new PortalAuthError('auth_failed');
@@ -405,6 +498,42 @@ describe('재학생 인증 (e2e)', () => {
       expect(user.studentVerifiedAt).toBeNull();
     });
 
+    it('sju_email 별칭(+태그·대소문자)은 같은 사서함으로 본다: 저장은 정규화 값, 메일은 입력 주소로', async () => {
+      const a = await unverified('a@gmail.com');
+      const b = await unverified('b@gmail.com');
+      ctx.mails.length = 0;
+      await request(a.accessToken, 'Me+one@sju.ac.kr').expect(202);
+      expect(ctx.mails[0].to).toBe('me+one@sju.ac.kr');
+      await confirm(a.accessToken, ctx.mails[0].token).expect(204);
+      const user = await ctx.prisma.user.findUniqueOrThrow({
+        where: { id: a.userId },
+      });
+      expect(user.sjuEmail).toBe('me@sju.ac.kr');
+      ctx.limiter.reset();
+      ctx.mails.length = 0;
+      await request(b.accessToken, 'me+two@sju.ac.kr').expect(202);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(ctx.mails).toHaveLength(0); // 이미 쓰는 사서함: 메일을 보내지 않는다
+    });
+
+    it('로컬 파트가 비는 별칭은 400', async () => {
+      const a = await unverified('a@gmail.com');
+      await request(a.accessToken, '+x@sju.ac.kr').expect(400);
+    });
+
+    it('확인 단계에서도 탈퇴한 계정에는 쓰지 않는다', async () => {
+      const a = await unverified('a@gmail.com');
+      ctx.mails.length = 0;
+      await request(a.accessToken, 'gone@sju.ac.kr').expect(202);
+      await ctx.prisma.user.update({
+        where: { id: a.userId },
+        data: { deletedAt: new Date() },
+      });
+      await confirm(a.accessToken, ctx.mails[0].token).expect(401);
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: a.userId } });
+      expect(user.sjuEmail).toBeNull();
+    });
+
     it('남의 토큰·가입 토큰·없는 토큰·만료 토큰은 400 TOKEN_INVALID', async () => {
       const a = await unverified('a@gmail.com');
       const b = await unverified('b@gmail.com');
@@ -485,6 +614,31 @@ describe('재학생 인증 (e2e)', () => {
       expect(user.studentVerifiedAt).toBeNull();
       const b = await unverified('b@gmail.com');
       await portal(b.accessToken).expect(200);
+    });
+  });
+
+  describe('@sju.ac.kr 가입 자동 재학생 인증', () => {
+    it('가입 메일 인증이 sju 주소면 sju_email 방식으로 바로 인증된다 (정규화 저장)', async () => {
+      const { userId } = await registerAndLogin(ctx, 'Auto+x@sju.ac.kr', PASSWORD, false);
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(user.studentVerificationMethod).toBe('sju_email');
+      expect(user.sjuEmail).toBe('auto@sju.ac.kr');
+      expect(user.studentVerifiedAt).not.toBeNull();
+    });
+
+    it('gmail 가입은 자동 인증되지 않는다', async () => {
+      const { userId } = await unverified('plain@gmail.com');
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(user.studentVerifiedAt).toBeNull();
+    });
+
+    it('이미 다른 계정이 그 sju_email로 인증했다면 자동 인증만 건너뛰고 가입 인증은 성공', async () => {
+      await registerAndLogin(ctx, 'dup@sju.ac.kr', PASSWORD, false);
+      const { userId } = await registerAndLogin(ctx, 'dup+2@sju.ac.kr', PASSWORD, false);
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(user.emailVerifiedAt).not.toBeNull();
+      expect(user.studentVerifiedAt).toBeNull();
+      expect(user.sjuEmail).toBeNull();
     });
   });
 });

@@ -63,7 +63,8 @@ export class StudentVerificationController {
   })
   @ApiForbiddenResponse({
     type: ErrorResponseDto,
-    description: 'NOT_ENROLLED (재학·휴학 아님)',
+    description:
+      'NOT_ENROLLED (재학·휴학 아님) · PORTAL_ACCOUNT_LOCKED (포털 계정 잠김, 해당 학번 24시간 차단)',
   })
   @ApiConflictResponse({
     type: ErrorResponseDto,
