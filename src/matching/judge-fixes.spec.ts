@@ -319,6 +319,40 @@ describe('C2 중복수혜 미반영 보호', () => {
   });
 });
 
+describe('duplicatePending', () => {
+  const receipts = [{ name: '타장학금', term: { year: 2026, semester: 2 }, nature: 'tuition' }];
+  const rules = [{ type: 'exclude_if_other_coverage', min_ratio: 1 }];
+  const income: RecordCondition = { type: 'income', basis: 'kosaf_bracket', max: 8 };
+
+  it('needs_client 공고도 receipts + 중복 규칙이 있으면 true (result 는 그대로)', () => {
+    const j = judge([income], profile({ receipts }), { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>);
+    expect(j.result).toBe('needs_client');
+    expect(j.duplicatePending).toBe(true);
+  });
+  it('receipts 없음·allowed 뿐이면 false', () => {
+    const rec = { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>;
+    expect(judge([income], profile({ receipts: [] }), rec).duplicatePending).toBe(false);
+    expect(judge([income], profile({ receipts }), { tracks: [{ duplicate_rules: [{ type: 'allowed' }] }] } as Partial<RecordInput>).duplicatePending).toBe(false);
+  });
+  it('eligible 이 하향된 경우에도 true, 규칙 없는 공고는 false', () => {
+    expect(judge([], profile({ receipts }), { tracks: [{ duplicate_rules: rules }] } as Partial<RecordInput>).duplicatePending).toBe(true);
+    expect(judge([], profile({ receipts })).duplicatePending).toBe(false);
+  });
+  it('byTrack: 유형별 값, 대표는 최상위 결과 유형이 모두 pending 일 때만 true', () => {
+    const j = judge([income], profile({ receipts }), {
+      track_selection: 'one_of',
+      tracks: [{ duplicate_rules: rules }, { duplicate_rules: [{ type: 'allowed' }] }],
+    } as Partial<RecordInput>);
+    expect(j.byTrack?.map((t) => t.duplicatePending)).toEqual([true, false]);
+    expect(j.duplicatePending).toBe(false);
+    const all = judge([income], profile({ receipts }), {
+      track_selection: 'one_of',
+      tracks: [{ duplicate_rules: rules }, { duplicate_rules: rules }],
+    } as Partial<RecordInput>);
+    expect(all.duplicatePending).toBe(true);
+  });
+});
+
 describe('마감 시각 시간대', () => {
   const end = (e: string) => earliestDeadline([{ end: e, is_deadline: true }])?.toISOString();
   it('오프셋 없는 date-time 은 +09:00 으로 해석', () => {

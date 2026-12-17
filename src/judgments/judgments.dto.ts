@@ -65,6 +65,9 @@ export class TrackJudgmentDto {
 
   @ApiPropertyOptional({ description: '이 유형의 result 를 낮춘 사유 (중복수혜 확인 필요)' })
   reason?: string;
+
+  @ApiProperty({ description: '수혜 이력이 있고 이 유형에 allowed 가 아닌 중복 규칙이 있음' })
+  duplicatePending: boolean;
 }
 
 export class JudgmentDto {
@@ -96,6 +99,12 @@ export class JudgmentDto {
   })
   resultReason?: string;
 
+  @ApiProperty({
+    description:
+      '중복수혜 확인이 남음: 프로필에 수혜 이력이 있고 대표 결과 유형에 allowed 가 아닌 중복 규칙이 있다. 서버는 eligible 만 check_needed 로 낮추므로, 브라우저가 client_side 를 마저 판정해 최종 eligible 이 되면 duplicatePending 일 때 check_needed 로 낮춘다.',
+  })
+  duplicatePending: boolean;
+
   @ApiProperty()
   deadlinePassed: boolean;
 }
@@ -123,6 +132,9 @@ export class TrackSummaryDto {
 
   @ApiProperty({ enum: JUDGMENT_RESULTS })
   result: string;
+
+  @ApiProperty()
+  duplicatePending: boolean;
 }
 
 export class JudgmentSummaryDto {
@@ -147,6 +159,12 @@ export class JudgmentSummaryDto {
 
   @ApiPropertyOptional({ type: [TrackSummaryDto], description: 'track_selection = one_of 일 때만' })
   byTrack?: TrackSummaryDto[];
+
+  @ApiProperty({
+    description:
+      '중복수혜 확인이 남음: 프로필에 수혜 이력이 있고 대표 결과 유형에 allowed 가 아닌 중복 규칙이 있다. 서버는 eligible 만 check_needed 로 낮추므로, 브라우저가 client_side 를 마저 판정해 최종 eligible 이 되면 duplicatePending 일 때 check_needed 로 낮춘다.',
+  })
+  duplicatePending: boolean;
 
   @ApiProperty()
   deadlinePassed: boolean;

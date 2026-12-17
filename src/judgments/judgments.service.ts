@@ -85,6 +85,7 @@ export class JudgmentsService {
         conditions: [],
         selfChecks: [],
         unparsed: [],
+        duplicatePending: false,
         deadlinePassed: false,
       };
     }

@@ -107,6 +107,7 @@ export function judgeRecord(
     conditions,
     selfChecks: (record.self_checks ?? []).map((s) => ({ text: s.text, evidence: s.evidence ?? null })),
     unparsed,
+    duplicatePending: false,
     deadlinePassed: !isOpen(earliestDeadline(record.schedule), ctx.now),
   };
 
@@ -114,23 +115,33 @@ export function judgeRecord(
   // 중복수혜 판정(4주차) 전까지는 수혜 내역이 있고 해당 유형에 allowed 가 아닌 중복 규칙이 있으면
   // eligible 을 check_needed 로 낮춘다 (잘못된 eligible 방지).
   const hasReceipts = (profile.receipts?.length ?? 0) > 0;
+  const pending = (track: NonNullable<RecordInput['tracks']>[number] | undefined): boolean =>
+    hasReceipts && (track?.duplicate_rules ?? []).some((d) => d.type !== 'allowed');
   const lower = (r: JudgmentResult, track: NonNullable<RecordInput['tracks']>[number] | undefined) =>
-    r === 'eligible' && hasReceipts && (track?.duplicate_rules ?? []).some((d) => d.type !== 'allowed');
+    r === 'eligible' && pending(track);
 
+  body.duplicatePending = false;
   if (record.track_selection === 'one_of' && (record.tracks?.length ?? 0) > 0) {
     const byTrack: TrackJudgment[] = (record.tracks ?? []).map((t, track) => ({
       track,
       ...(t.name !== undefined ? { name: t.name } : {}),
       result: lower(base, t) ? 'check_needed' : base,
       ...(lower(base, t) ? { reason: DUPLICATE_REASON } : {}),
+      duplicatePending: pending(t),
     }));
     body.byTrack = byTrack;
     body.result = bestResult(byTrack.map((t) => t.result));
-    const best = byTrack.find((t) => t.result === body.result);
-    if (best?.reason) body.resultReason = best.reason;
-  } else if (lower(base, record.tracks?.[0])) {
-    body.result = 'check_needed';
-    body.resultReason = DUPLICATE_REASON;
+    const best = byTrack.filter((t) => t.result === body.result);
+    body.duplicatePending = best.every((t) => t.duplicatePending);
+    const reason = best.find((t) => t.reason)?.reason;
+    if (reason) body.resultReason = reason;
+  } else {
+    const track = record.tracks?.[0];
+    body.duplicatePending = pending(track);
+    if (lower(base, track)) {
+      body.result = 'check_needed';
+      body.resultReason = DUPLICATE_REASON;
+    }
   }
   return body;
 }
@@ -166,8 +177,9 @@ export function summarizeJudgment(j: Judgment): JudgmentSummary {
     selfChecksCount: j.selfChecks.length,
     unparsedCount: j.unparsed.length,
     ...(j.byTrack
-      ? { byTrack: j.byTrack.map((t) => ({ track: t.track, ...(t.name !== undefined ? { name: t.name } : {}), result: t.result })) }
+      ? { byTrack: j.byTrack.map((t) => ({ track: t.track, ...(t.name !== undefined ? { name: t.name } : {}), result: t.result, duplicatePending: t.duplicatePending })) }
       : {}),
+    duplicatePending: j.duplicatePending,
     deadlinePassed: j.deadlinePassed,
   };
 }

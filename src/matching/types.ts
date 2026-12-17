@@ -101,6 +101,8 @@ export interface TrackJudgment {
   result: JudgmentResult;
   /** 조건 판정 결과를 서버가 낮춘 사유 (중복수혜 확인 필요) */
   reason?: string;
+  /** 수혜 이력이 있고 이 유형에 allowed 가 아닌 중복 규칙이 있어 중복수혜 확인이 남음 */
+  duplicatePending: boolean;
 }
 
 export interface Judgment {
@@ -112,6 +114,8 @@ export interface Judgment {
   byTrack?: TrackJudgment[];
   /** result 를 조건 판정보다 낮춘 사유. 없으면 조건 판정 그대로 */
   resultReason?: string;
+  /** 중복수혜 확인이 남음 (대표 결과 기준). 브라우저가 최종 합성 결과 eligible 이면 check_needed 로 낮춘다. */
+  duplicatePending: boolean;
   deadlinePassed: boolean;
 }
 
@@ -125,7 +129,8 @@ export interface JudgmentSummary {
   conditions: ConditionSummary[];
   selfChecksCount: number;
   unparsedCount: number;
-  byTrack?: Array<Pick<TrackJudgment, 'track' | 'name' | 'result'>>;
+  byTrack?: Array<Pick<TrackJudgment, 'track' | 'name' | 'result' | 'duplicatePending'>>;
+  duplicatePending: boolean;
   deadlinePassed: boolean;
 }
 
