@@ -18,8 +18,10 @@ export function configureApp(app: INestApplication): void {
     .get(ConfigService<Env, true>)
     .get('FR_ORIGIN', { infer: true });
   app.enableCors({
-    origin: (requestOrigin, callback) =>
-      callback(null, requestOrigin === origin ? origin : false),
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (e: Error | null, ok?: string | false) => void,
+    ) => callback(null, requestOrigin === origin ? origin : false),
     credentials: true,
   });
   app.use(cookieParser());
