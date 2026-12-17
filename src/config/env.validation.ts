@@ -19,7 +19,7 @@ export interface Env {
   TRUST_PROXY_HOPS: number;
 }
 
-export const DEFAULT_ALLOWED_EMAIL_DOMAINS = 'sju.ac.kr,sejong.ac.kr';
+export const DEFAULT_ALLOWED_EMAIL_DOMAINS = 'sju.ac.kr';
 export const DEFAULT_FR_ORIGIN = 'http://localhost:5173';
 const MIN_JWT_SECRET_LENGTH = 32;
 

@@ -11,7 +11,7 @@ describe('validateEnv', () => {
       PORT: 4000,
       ADMIN_TOKEN: undefined,
       JWT_SECRET: SECRET,
-      ALLOWED_EMAIL_DOMAINS: ['sju.ac.kr', 'sejong.ac.kr'],
+      ALLOWED_EMAIL_DOMAINS: ['sju.ac.kr'],
       FR_ORIGIN: 'http://localhost:5173',
       MAIL_MOCK: true,
       COOKIE_SECURE: false,
