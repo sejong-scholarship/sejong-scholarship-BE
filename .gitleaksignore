@@ -1,0 +1,2 @@
+# 오탐: 포털 비밀번호 비노출 e2e 테스트의 가짜 카나리아 값 (실제 비밀 아님). 이 한 건만 허용.
+df0d7ef8b80faa90e644bf1e76a32847fef10027:test/portal-password-leak.e2e-spec.ts:generic-api-key:12
