@@ -1,4 +1,14 @@
-import { gradedAllTerms, gradedRegularTerms, specificTerm, termLabel } from './terms.js';
+import {
+  blankEnrolledTerms,
+  findRecentTerms,
+  gradeAtTerm,
+  gradedAllTerms,
+  gradedRegularTerms,
+  hasDuplicateRegularTerm,
+  referenceTerm,
+  specificTerm,
+  termLabel,
+} from './terms.js';
 import type {
   ConditionBase,
   ConditionState,
@@ -26,6 +36,8 @@ interface Env {
 const met = (reason: string): Outcome => ({ state: 'met', reason });
 const unmet = (reason: string): Outcome => ({ state: 'unmet', reason });
 const unknown = (reason: string): Outcome => ({ state: 'unknown', reason });
+const DUPLICATE_TERM_REASON = '같은 학기의 정규학기 성적이 중복 입력되어 판정할 수 없습니다';
+const NO_TARGET_REASON = '공고 대상 학기를 알 수 없어 학기 기준 성적을 판정할 수 없습니다';
 const fmt = (n: number): string => String(Math.round(n * 100) / 100);
 
 /** 세종대 고정값 (university 조건 비교용) */
@@ -34,17 +46,27 @@ const SEJONG = { types: ['four_year'], sido: '서울' } as const;
 export function evaluateCondition(c: ConditionBase, env: Env): Outcome {
   switch (c.type) {
     case 'income':
-      return {
-        state: 'client_side',
-        reason: '소득 조건은 이 기기에서만 확인할 수 있어 브라우저에서 판정합니다',
-        criteria: pick(c, ['basis', 'max']),
-      };
+      return withOverrides(
+        c,
+        env,
+        (x) => ({
+          state: 'client_side',
+          reason: '소득 조건은 이 기기에서만 확인할 수 있어 브라우저에서 판정합니다',
+          criteria: pick(x, ['basis', 'max']),
+        }),
+        '최종학년/학과 정보가 없어 소득 기준을 정할 수 없음',
+      );
     case 'special_status':
-      return {
-        state: 'client_side',
-        reason: '특수 자격 조건은 이 기기에서만 확인할 수 있어 브라우저에서 판정합니다',
-        criteria: pick(c, ['any_of']),
-      };
+      return withOverrides(
+        c,
+        env,
+        (x) => ({
+          state: 'client_side',
+          reason: '특수 자격 조건은 이 기기에서만 확인할 수 있어 브라우저에서 판정합니다',
+          criteria: pick(x, ['any_of']),
+        }),
+        '최종학년/학과 정보가 없어 특수 자격 기준을 정할 수 없음',
+      );
     case 'enrollment':
       return withOverrides(c, env, (x) => enrollment(x, env));
     case 'grade_level':
@@ -64,7 +86,7 @@ export function evaluateCondition(c: ConditionBase, env: Env): Outcome {
     case 'residence':
       return residence(c, env);
     case 'age':
-      return age(c, env);
+      return withOverrides(c, env, (x) => age(x, env));
     case 'university':
       return university(c);
     default:
@@ -80,26 +102,45 @@ function pick(c: ConditionBase, keys: string[]): Record<string, unknown> {
 
 // --- overrides (final_year · five_year) ---
 
-function isFiveYear(env: Env): boolean {
+/** 주전공 수업연한 5년 여부. 학과 코드가 없거나 목록에 없으면 undefined (모름). */
+function fiveYearKnown(env: Env): boolean | undefined {
   const code = env.profile.departments?.[0];
-  return code !== undefined && env.ctx.departments.get(code)?.program_years === 5;
+  if (code === undefined) return undefined;
+  const dep = env.ctx.departments.get(code);
+  return dep === undefined ? undefined : dep.program_years === 5;
 }
 
-// 최종학년 여부를 모르는데 override 여부에 따라 결과가 달라지면 unknown.
-function withOverrides(c: ConditionBase, env: Env, evaluate: (c: ConditionBase) => Outcome): Outcome {
+/**
+ * 최종학년·5년제 여부로 기준이 달라지는 조건. 여부를 모르면 가능한 경우를 모두 평가해
+ * 결과(상태·기준값)가 하나로 모이지 않을 때 unknown 으로 둔다.
+ * 적용 순서: five_year → final_year (final_year 가 뒤에서 덮어씀).
+ */
+function withOverrides(
+  c: ConditionBase,
+  env: Env,
+  evaluate: (c: ConditionBase) => Outcome,
+  ambiguousReason = '최종학년 여부 또는 학과 정보를 알 수 없어 판정할 수 없습니다 (기준이 달라짐)',
+): Outcome {
   const ov = c.overrides;
   if (!ov) return evaluate(c);
-  let effective: ConditionBase = c;
-  if (ov.five_year && isFiveYear(env)) effective = { ...effective, ...ov.five_year };
-  if (ov.final_year && env.profile.is_final_year === true) effective = { ...effective, ...ov.final_year };
-  const result = evaluate(effective);
-  if (ov.final_year && env.profile.is_final_year === undefined && result.state !== 'unknown') {
-    const alt = evaluate({ ...effective, ...ov.final_year });
-    if (alt.state !== result.state) {
-      return unknown('최종학년 여부를 알 수 없어 판정할 수 없습니다 (최종학년이면 기준이 완화됨)');
+  const options = (has: boolean, known: boolean | undefined): boolean[] =>
+    !has ? [false] : known === undefined ? [false, true] : [known];
+  const fiveOpts = options(ov.five_year !== undefined, fiveYearKnown(env));
+  const finalOpts = options(ov.final_year !== undefined, env.profile.is_final_year);
+  const outcomes: Outcome[] = [];
+  for (const five of fiveOpts) {
+    for (const fin of finalOpts) {
+      let effective: ConditionBase = c;
+      if (five && ov.five_year) effective = { ...effective, ...ov.five_year };
+      if (fin && ov.final_year) effective = { ...effective, ...ov.final_year };
+      outcomes.push(evaluate(effective));
     }
   }
-  return result;
+  const first = outcomes[0];
+  const same = outcomes.every(
+    (o) => o.state === first.state && JSON.stringify(o.criteria) === JSON.stringify(first.criteria),
+  );
+  return same ? first : unknown(ambiguousReason);
 }
 
 // --- 학적 ---
@@ -128,14 +169,18 @@ function enrollment(c: ConditionBase, env: Env): Outcome {
   return met(`재학 상태 ${STATUS_NAME[status] ?? status} (조건: ${names})`);
 }
 
-// next_term: 학년은 프로필 입력 시점의 현재 학년이므로 다음 학기 진급 시점은 +1학년으로 본다.
+// 프로필 grade_level 은 기준 학기 R(프로필 최근 학기의 다음 정규학기)의 학년이다.
+// 공고 대상 학기 T 의 학년 = grade_level + (R 다음부터 T 까지의 1학기 수). basis(current·next_term) 모두 T 시점 학년.
 function gradeLevel(c: ConditionBase, env: Env): Outcome {
   const level = env.profile.grade_level;
   if (level === undefined) return unknown('학년이 입력되지 않았습니다');
+  if (!env.target) return unknown('공고 대상 학기를 알 수 없어 학년을 판정할 수 없습니다');
+  if (hasDuplicateRegularTerm(env.profile)) return unknown(DUPLICATE_TERM_REASON);
+  const ref = referenceTerm(env.profile);
+  if (!ref) return unknown('학기 정보가 없어 학년의 기준 학기를 알 수 없습니다');
   const values = (c.values as number[] | undefined) ?? [];
-  const nextTerm = c.basis === 'next_term';
-  const effective = nextTerm ? level + 1 : level;
-  const label = nextTerm ? `진급 예정 학년 ${effective}학년` : `${effective}학년`;
+  const effective = gradeAtTerm(level, ref, env.target);
+  const label = `${termLabel(env.target)}학기 기준 ${effective}학년`;
   const want = `${values.join('·')}학년`;
   return values.includes(effective) ? met(`${label} (조건: ${want})`) : unmet(`${label} (조건: ${want})`);
 }
@@ -238,15 +283,19 @@ function metric(c: ConditionBase, env: Env, m: Metric): Outcome {
       : unmet(`${label} ${m.name} ${show(v)} < 기준 ${show(min)}`);
   const missing = (label: string) => unknown(`${label} ${m.name}이(가) 입력되지 않아 판정할 수 없습니다`);
 
+  if (hasDuplicateRegularTerm(env.profile)) return unknown(DUPLICATE_TERM_REASON);
   switch (term) {
     case 'prev':
     case 'prev2': {
-      const graded = gradedRegularTerms(env.profile, env.target);
-      const t = graded[term === 'prev' ? 0 : 1];
+      if (!env.target) return unknown(NO_TARGET_REASON);
       const name = term === 'prev' ? '직전학기' : '직직전학기';
-      if (!t) return unknown(`${name}의 성적이 입력되지 않아 판정할 수 없습니다`);
-      const label = `${name}(${termLabel(t)})`;
-      const v = m.of(t);
+      const recent = findRecentTerms(env.profile, env.target, term === 'prev' ? 1 : 2);
+      const r = recent[term === 'prev' ? 0 : 1];
+      if ('missing' in r) {
+        return unknown(`${name} 판정에 필요한 ${r.missing}학기 성적이 입력되지 않아 판정할 수 없습니다`);
+      }
+      const label = `${name}(${termLabel(r.term)})`;
+      const v = m.of(r.term);
       return v === undefined ? missing(label) : compare(label, v);
     }
     case 'specific': {
@@ -258,9 +307,11 @@ function metric(c: ConditionBase, env: Env, m: Metric): Outcome {
       return v === undefined ? missing(label) : compare(label, v);
     }
     case 'cumulative':
+      if (!env.target) return unknown(NO_TARGET_REASON);
       return cumulative(env, m, compare, missing);
     case 'each_regular':
-      return eachRegular(env, m, min, show);
+      if (!env.target) return unknown(NO_TARGET_REASON);
+      return eachRegular(env, m, min, show, env.target);
     default:
       return unknown(`지원하지 않는 학기 기준(${term})이라 확인이 필요합니다`);
   }
@@ -315,7 +366,13 @@ function cumulative(
   return entered === undefined ? missing(label) : compare(label, entered);
 }
 
-function eachRegular(env: Env, m: Metric, min: number, show: (v: number) => string): Outcome {
+function eachRegular(
+  env: Env,
+  m: Metric,
+  min: number,
+  show: (v: number) => string,
+  target: { year: number; semester: number },
+): Outcome {
   const terms = gradedRegularTerms(env.profile, env.target);
   if (terms.length === 0) return unknown(`정규학기 성적이 입력되지 않아 판정할 수 없습니다`);
   const sorted = [...terms].reverse();
@@ -323,6 +380,8 @@ function eachRegular(env: Env, m: Metric, min: number, show: (v: number) => stri
   if (bad) {
     return unmet(`${termLabel(bad)}학기 ${m.name} ${show(m.of(bad) as number)} < 매 정규학기 기준 ${show(min)}`);
   }
+  const emptyRow = blankEnrolledTerms(env.profile, target)[0];
+  if (emptyRow) return unknown(`${emptyRow}학기 성적이 입력되지 않아 판정할 수 없습니다`);
   const blank = sorted.find((t) => m.of(t) === undefined);
   if (blank) return unknown(`${termLabel(blank)}학기 ${m.name}이(가) 입력되지 않아 판정할 수 없습니다`);
   const n = env.profile.completed_semesters;

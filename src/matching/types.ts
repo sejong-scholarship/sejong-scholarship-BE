@@ -39,7 +39,8 @@ export interface ProfileInput {
   high_school_region?: Region;
   terms?: TermGrade[];
   cumulative?: { gpa?: number; percentile?: number };
-  // receipts·tuition_krw 는 중복수혜 판정(4주차)용이라 이 엔진은 읽지 않는다.
+  // receipts 는 중복수혜 판정(4주차) 전까지 "비어 있는지"만 본다 (judge.ts 중복수혜 보호).
+  receipts?: unknown[];
 }
 
 // --- 레코드 (스키마 v1에서 판정에 쓰는 부분) ---
@@ -63,7 +64,7 @@ export interface RecordInput {
   notice_type?: string;
   target_term?: { year: number; semester: 1 | 2 };
   track_selection?: 'single' | 'one_of';
-  tracks?: Array<{ name?: string }>;
+  tracks?: Array<{ name?: string; duplicate_rules?: Array<{ type?: string }> }>;
   schedule?: Array<{ step?: string; start?: string; end?: string; is_deadline?: boolean }>;
   conditions?: RecordCondition[];
   self_checks?: Array<{ text: string; evidence?: Evidence }>;
@@ -98,6 +99,8 @@ export interface TrackJudgment {
   track: number;
   name?: string;
   result: JudgmentResult;
+  /** 조건 판정 결과를 서버가 낮춘 사유 (중복수혜 확인 필요) */
+  reason?: string;
 }
 
 export interface Judgment {
@@ -107,6 +110,22 @@ export interface Judgment {
   selfChecks: Array<{ text: string; evidence: Evidence | null }>;
   unparsed: Array<{ text: string; evidence: Evidence | null }>;
   byTrack?: TrackJudgment[];
+  /** result 를 조건 판정보다 낮춘 사유. 없으면 조건 판정 그대로 */
+  resultReason?: string;
+  deadlinePassed: boolean;
+}
+
+/** JDG-1 목록용 경량 조건: 근거 문장(reason·evidence)을 뺀다. */
+export type ConditionSummary = Pick<ConditionJudgment, 'path' | 'type' | 'state' | 'criteria'>;
+
+/** JDG-1 목록 항목: selfChecks·unparsed 는 개수만, 문장·근거는 JDG-2 에서만 내린다. */
+export interface JudgmentSummary {
+  scholarshipId: string;
+  result: JudgmentResult;
+  conditions: ConditionSummary[];
+  selfChecksCount: number;
+  unparsedCount: number;
+  byTrack?: Array<Pick<TrackJudgment, 'track' | 'name' | 'result'>>;
   deadlinePassed: boolean;
 }
 

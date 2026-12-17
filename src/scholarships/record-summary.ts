@@ -14,9 +14,14 @@ export interface TrackLike {
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 // 날짜만 있는 마감은 그날 끝(23:59:59, Asia/Seoul)까지로 본다.
+// 오프셋(Z·±hh:mm) 없는 date-time 도 Asia/Seoul 로 해석한다 (서버 TZ에 의존하지 않기 위해).
+const NO_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
 function parseEnd(end: unknown): Date | null {
   if (typeof end !== 'string') return null;
-  const d = new Date(DATE_ONLY.test(end) ? `${end}T23:59:59+09:00` : end);
+  const d = new Date(
+    DATE_ONLY.test(end) ? `${end}T23:59:59+09:00` : NO_OFFSET.test(end) ? `${end}+09:00` : end,
+  );
   return Number.isNaN(d.getTime()) ? null : d;
 }
 

@@ -27,7 +27,7 @@ export class JudgmentsController {
   @ApiOperation({
     summary: 'JDG-1 게시 공고 전체에 대한 내 맞춤 판정 (서버 저장 프로필 기준)',
     description:
-      '소득분위·특수자격은 서버가 모르므로 `client_side` 조건으로 남기고 `criteria`(기준값)를 함께 내린다. 중복수혜는 4주차.',
+      '목록은 경량 응답이다: 조건은 path·type·state·criteria 만, selfChecks·unparsed 는 개수만 내리고 근거·사유 문장은 JDG-2 에서만 준다. 소득분위·특수자격은 서버가 모르므로 `client_side` 조건으로 남기고 `criteria`(최종학년·5년제 반영 실효 기준값)를 함께 내린다. any_of 는 묶음 행 뒤에 멤버 행이 이어지며, 프론트는 any_of 를 항상 멤버 행으로 재합성한다. 중복수혜는 4주차 (그 전에는 수혜 내역이 있고 allowed 가 아닌 중복 규칙이 있으면 eligible 을 check_needed 로 낮춘다).',
   })
   @ApiOkResponse({ type: JudgmentListDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'PROFILE_NOT_FOUND' })

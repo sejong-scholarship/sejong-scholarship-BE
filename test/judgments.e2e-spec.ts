@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import type { Prisma } from '@prisma/client';
 import {
   type TestContext,
@@ -152,8 +153,6 @@ describe('Judgments (e2e)', () => {
       path: 'conditions[0]',
       type: 'gpa',
       state: 'met',
-      reason: '직전학기(2026-1) 평점 3.7 ≥ 기준 3.5',
-      evidence: { quote: '직전학기 평점 3.5점 이상' },
     });
     const profileRow = await ctx.prisma.profile.findFirstOrThrow();
     expect(res.body.profileUpdatedAt).toBe(profileRow.updatedAt.toISOString());
@@ -204,6 +203,9 @@ describe('Judgments (e2e)', () => {
       res.body.items.map((i: { scholarshipId: string }) => [i.scholarshipId, i]),
     );
     expect(byId[a.id].result).toBe('needs_client');
+    // 목록 항목은 경량: reason·evidence 가 없다
+    expect(Object.keys(byId[a.id].conditions[0]).sort()).toEqual(['path', 'state', 'type']);
+    expect(byId[a.id]).not.toHaveProperty('selfChecks');
     expect(byId[a.id].conditions[1]).toMatchObject({
       state: 'client_side',
       criteria: { basis: 'kosaf_bracket', max: 8 },
@@ -226,6 +228,26 @@ describe('Judgments (e2e)', () => {
     expect(res.body.result).toBe('check_needed');
     expect(res.body.unparsed).toEqual([{ text: 'TOEIC 800 이상', evidence: q('TOEIC 800 이상') }]);
     expect(res.body.selfChecks).toHaveLength(1);
+  });
+
+  it('JDG-1 은 문장 없이 개수만, JDG-2 는 전부 내린다', async () => {
+    const token = await login('light@sju.ac.kr', profile());
+    const a = await seed({
+      name: '경량',
+      unparsed: [{ text: 'TOEIC 800 이상', evidence: q('TOEIC 800 이상') }],
+      extra: { self_checks: [{ text: '징계 없음', evidence: q('징계 없음') }] },
+    });
+    const list = await ctx.api().get('/me/judgments').set(bearer(token)).expect(200);
+    const item = list.body.items.find((i: { scholarshipId: string }) => i.scholarshipId === a.id);
+    expect(item).toMatchObject({ selfChecksCount: 1, unparsedCount: 1, result: 'check_needed' });
+    expect(item).not.toHaveProperty('unparsed');
+    expect(item).not.toHaveProperty('selfChecks');
+    expect(JSON.stringify(item)).not.toContain('TOEIC');
+    expect(JSON.stringify(item)).not.toContain('직전학기 평점');
+    const detail = await ctx.api().get(`/me/judgments/${a.id}`).set(bearer(token)).expect(200);
+    expect(detail.body.conditions[0].reason).toContain('직전학기');
+    expect(detail.body.conditions[0].evidence).toEqual(q('직전학기 평점 3.5점 이상'));
+    expect(detail.body.unparsed).toHaveLength(1);
   });
 
   it('판정은 필요한 컬럼(id, record)만 읽는다', async () => {
@@ -296,18 +318,23 @@ describe('Judgments (e2e)', () => {
 
     const timings: number[] = [];
     let bytes = 0;
+    let gzipBytes = 0;
+    let encoding = '';
     let count = 0;
     for (let i = 0; i < 3; i++) {
       const start = performance.now();
       const res = await ctx.api().get('/me/judgments').set(bearer(token)).expect(200);
       timings.push(Math.round(performance.now() - start));
       bytes = Buffer.byteLength(JSON.stringify(res.body));
+      gzipBytes = gzipSync(JSON.stringify(res.body)).length;
+      encoding = String(res.headers['content-encoding'] ?? '없음');
       count = res.body.items.length;
     }
     console.log(
-      `[성능] 게시 ${COUNT}건 GET /me/judgments: ${timings.join('ms, ')}ms (3회), 응답 ${(bytes / 1024).toFixed(0)}KB, items ${count}`,
+      `[성능] 게시 ${COUNT}건 GET /me/judgments: ${timings.join('ms, ')}ms (3회), 응답 ${(bytes / 1024).toFixed(0)}KB (gzip ${(gzipBytes / 1024).toFixed(0)}KB, content-encoding ${encoding}), items ${count}`,
     );
     expect(count).toBe(COUNT);
+    expect(encoding).toBe('gzip');
     // 대략적인 상한만 확인 (CI 편차를 감안해 넉넉하게)
     expect(Math.min(...timings)).toBeLessThan(3000);
     expect(bytes).toBeLessThan(5 * 1024 * 1024);

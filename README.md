@@ -39,7 +39,11 @@ Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는
 
 - 판정 엔진은 `src/matching/`의 **순수 함수 모듈**이다 (Nest·Prisma 의존 없음). `judgeRecord(record, profile, { now, departments })`가 공고 레코드(스키마 v1)와 프로필로 조건별 `met|unmet|unknown|client_side` + 학생용 `reason` 한 줄 + 공고 결과(`eligible|check_needed|ineligible|needs_client`)를 낸다. 나이·마감은 주입한 `now` 기준이다. 규칙은 docs `eligibility-schema-v1.md` §5·§6.
 - API: `GET /me/judgments`(JDG-1, 게시 공고 전체), `GET /me/judgments/:scholarshipId`(JDG-2). 서버에 저장된 프로필로 판정하고 프로필이 없으면 404 `PROFILE_NOT_FOUND`. `src/judgments/`가 DB(id·record만 select)와 엔진을 잇는다.
-- `income`·`special_status`는 서버가 `client_side`로 남기고 기준값을 `criteria`로 같이 내린다 (`{basis, max}` · `{any_of}`). 브라우저가 소득분위·특수자격으로 마저 판정한다. 중복수혜 판정은 4주차.
+- `income`·`special_status`는 서버가 `client_side`로 남기고 기준값을 `criteria`로 같이 내린다 (`{basis, max}` · `{any_of}`). 브라우저가 소득분위·특수자격으로 마저 판정한다. `criteria`는 최종학년·5년제 override를 반영한 실효 기준값이고, 여부를 몰라 기준이 갈리면 `client_side`가 아니라 `unknown`이다.
+- **any_of는 FR이 항상 멤버 행으로 재합성한다.** 묶음 행(`type: any_of`)의 state는 멤버 상태의 합성이라, 멤버에 `unknown`과 `client_side`가 섞이면 묶음은 `client_side`가 되어 `unknown`이 가려진다. 브라우저는 묶음 행이 아니라 `conditions[i].any_of[g][k]` 멤버 행으로 다시 판정·합성한다.
+- 학기 규칙: 직전·직직전 학기는 대상 학기 바로 앞 정규학기부터 거슬러 올라가며 휴학(`on_leave`)만 건너뛰고, 행이 없거나 성적이 빈 `enrolled` 행을 만나면 `unknown`. 같은 정규학기 행이 중복이거나 대상 학기(`target_term`)가 없으면 학기·학년 조건은 `unknown`. 프로필 `grade_level`은 "기준 학기 R(프로필 최근 학기의 다음 정규학기)의 학년"이고 공고 대상 학기 학년 = grade_level + (R 다음~대상 학기의 1학기 수).
+- 중복수혜 판정(4주차) 전 보호: 프로필 `receipts`가 있고 해당 유형에 `allowed`가 아닌 `duplicate_rules`가 있으면 `eligible`을 `check_needed`로 낮추고 `resultReason`(유형은 `byTrack[].reason`)에 사유를 담는다.
+- JDG-1 목록은 경량(조건 path·type·state·criteria, `selfChecksCount`·`unparsedCount`)이고 근거·사유 문장은 JDG-2에서만 준다. 응답은 gzip 압축(`compression`). 프로필 저장은 같은 정규학기 중복 행·미등록 학과 코드를 400 `VALIDATION_FAILED`로 거부한다.
 - 판정 테스트 입력은 pipeline 레포의 사본이다 (`test/fixtures/`, `data/departments.json`, `schemas/profile.v1.schema.json`). 출처·복사 시점은 `test/fixtures/README.md`. 원본과 같은지 확인: `npm run fixtures:check -- <pipeline 레포 경로>`.
 
 ## 개발 DB에 마이그레이션 적용

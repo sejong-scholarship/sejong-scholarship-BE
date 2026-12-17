@@ -5,6 +5,7 @@ import { CLOCK, type Clock } from '../common/clock.js';
 import { isUuid } from '../common/pagination.js';
 import {
   judgeRecord,
+  summarizeJudgment,
   loadDepartments,
   type DepartmentIndex,
   type Judgment,
@@ -43,7 +44,7 @@ export class JudgmentsService {
     const now = this.clock.now();
     return {
       profileUpdatedAt: updatedAt.toISOString(),
-      items: rows.map((row) => this.judge(row, profile, now)),
+      items: rows.map((row) => summarizeJudgment(this.judge(row, profile, now))),
     };
   }
 

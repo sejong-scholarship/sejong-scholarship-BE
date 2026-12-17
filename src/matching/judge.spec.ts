@@ -115,8 +115,8 @@ describe('학기 해석', () => {
     expect(one({ type: 'gpa', term: 'prev', min: 3 }, profile({ terms: [] })).state).toBe('unknown');
     expect(one({ type: 'gpa', term: 'specific', year: 2020, semester: 1, min: 3 }).state).toBe('unknown');
   });
-  it('target_term 이 없으면 모든 학기에서 찾는다', () => {
-    expect(one({ type: 'gpa', term: 'prev', min: 3 }, profile(), { target_term: undefined }).state).toBe('met');
+  it('target_term 이 없으면 prev 는 판단할 수 없어 unknown', () => {
+    expect(one({ type: 'gpa', term: 'prev', min: 3 }, profile(), { target_term: undefined }).state).toBe('unknown');
   });
   it('each_regular: 하나라도 미달이면 unmet, 학기 수가 모자라면 unknown', () => {
     const p = profile({ completed_semesters: 2 });
@@ -181,9 +181,11 @@ describe('overrides', () => {
       basis: 'next_term',
       overrides: { five_year: { values: [4] } },
     };
-    expect(one(c, profile({ grade_level: 2 })).state).toBe('met');
-    expect(one(c, profile({ grade_level: 3 })).state).toBe('unmet');
-    expect(one(c, profile({ grade_level: 3, departments: ['arch'] })).state).toBe('met');
+    // 프로필 최근 학기 2026-1 → R = 2026-2. 대상 2027-1 은 1학기를 한 번 지나 +1학년
+    const next = { target_term: { year: 2027, semester: 1 as const } };
+    expect(one(c, profile({ grade_level: 2 }), next).state).toBe('met');
+    expect(one(c, profile({ grade_level: 3 }), next).state).toBe('unmet');
+    expect(one(c, profile({ grade_level: 3, departments: ['arch'] }), next).state).toBe('met');
   });
 });
 

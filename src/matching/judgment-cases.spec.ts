@@ -27,17 +27,21 @@ const cases: Case[] = readdirSync(join(FIXTURES, 'judgment'))
   .sort()
   .map((f) => JSON.parse(readFileSync(join(FIXTURES, 'judgment', f), 'utf8')) as Case);
 
-// 중복수혜 때문에 expected.result 가 조건 판정만의 결과와 달라지는 케이스 → 조건 부분만 검증한다.
-const RESULT_DIFFERS_BY_DUPLICATE = new Set(['J09', 'J10', 'J12', 'J16', 'J18']);
-// result 는 그대로 검증하지만 duplicate 관련 기대값(reduced·affects_existing 등)이 있는 케이스.
-const HAS_DUPLICATE_EXPECTATION = new Set(['J08', 'J19']);
-
-// 조건 상태만으로 낸 결과 (엔진과 별개로 테스트에서 직접 계산)
-function resultFromConditionStates(states: string[]): string {
-  if (states.includes('unmet')) return 'ineligible';
-  if (states.includes('unknown')) return 'check_needed';
-  return 'eligible';
-}
+// 중복수혜 판정(4주차) 전 보호 규칙: 프로필 receipts 가 비어 있지 않고 해당 유형에 allowed 가 아닌
+// duplicate_rule 이 있으면 eligible 을 check_needed 로 낮춘다. 아래는 이 규칙 기준으로 손으로 정한 기대값이다
+// (fixture 의 expected.result 는 4주차 중복수혜 판정 결과라 여기서는 다르다).
+// receipts 가 없는 케이스는 fixture expected.result 그대로 검증한다.
+const DUP_EXPECTED: Record<string, { result: string; byTrack?: string[] }> = {
+  J08: { result: 'check_needed' },
+  J09: { result: 'check_needed' }, // fixture: ineligible (전액 수혜자 제외)
+  J10: { result: 'check_needed' }, // fixture: check_needed
+  J11: { result: 'check_needed' }, // fixture: eligible (다른 학기 수혜지만 4주차 전에는 확인 필요)
+  J12: { result: 'check_needed' }, // fixture: ineligible (등록금 초과)
+  J16: { result: 'check_needed' }, // fixture: ineligible (exclude_if_received)
+  J17: { result: 'eligible', byTrack: ['check_needed', 'eligible'] }, // 가: 규칙 있음, 나: allowed 뿐
+  J18: { result: 'eligible', byTrack: ['check_needed', 'eligible'] }, // fixture 가: ineligible
+  J19: { result: 'check_needed' }, // fixture: eligible (역방향 영향은 4주차)
+};
 
 describe('판정 케이스 20개', () => {
   it('케이스가 20개 있다', () => {
@@ -45,7 +49,7 @@ describe('판정 케이스 20개', () => {
   });
 
   for (const c of cases) {
-    const tagged = RESULT_DIFFERS_BY_DUPLICATE.has(c.id) || HAS_DUPLICATE_EXPECTATION.has(c.id);
+    const tagged = c.id in DUP_EXPECTED;
     const title = `${c.id} ${c.description}${tagged ? ' [duplicate: 4주차]' : ''}`;
 
     it(title, () => {
@@ -58,21 +62,17 @@ describe('판정 케이스 20개', () => {
         const found = judgment.conditions.find((j) => j.path === `conditions[${e.index}]`);
         expect(found?.state, `conditions[${e.index}]: ${found?.reason}`).toBe(e.state);
       }
-      if (RESULT_DIFFERS_BY_DUPLICATE.has(c.id)) {
-        // 조건만 보면 나오는 결과. 중복수혜 반영 결과(expected.result)는 4주차에 검증한다.
-        expect(judgment.result).toBe(resultFromConditionStates(c.expected.conditions.map((e) => e.state)));
-      } else {
-        expect(judgment.result).toBe(c.expected.result);
-      }
-      if (c.expected.by_track) {
-        // 유형별 결과의 개수·순서만 검증 (유형별 result 는 중복수혜가 갈라놓는다)
+      const dup = DUP_EXPECTED[c.id];
+      expect(judgment.result).toBe(dup ? dup.result : c.expected.result);
+      if (dup?.byTrack) {
+        expect(judgment.byTrack?.map((t) => t.result)).toEqual(dup.byTrack);
+      } else if (c.expected.by_track) {
         expect(judgment.byTrack?.map((t) => t.track)).toEqual(c.expected.by_track.map((t) => t.track));
-        for (const t of judgment.byTrack ?? []) expect(t.result).toBe(judgment.result);
       } else {
-        // by_track 기대값이 없어도 one_of 공고는 유형별 결과를 낸다 (모두 대표 결과와 같다)
         expect(judgment.byTrack !== undefined).toBe(record.track_selection === 'one_of');
-        for (const t of judgment.byTrack ?? []) expect(t.result).toBe(judgment.result);
       }
+      // receipts 가 있는 케이스의 사유는 result 를 낮춘 경우에만 붙는다
+      expect(judgment.resultReason !== undefined).toBe(judgment.result === 'check_needed' && c.id in DUP_EXPECTED);
     });
   }
 });

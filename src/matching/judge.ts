@@ -8,11 +8,14 @@ import type {
   Evidence,
   Judgment,
   JudgeContext,
+  JudgmentSummary,
   JudgmentResult,
   ProfileInput,
   RecordInput,
   TrackJudgment,
 } from './types.js';
+
+export const DUPLICATE_REASON = '수혜 중인 장학금과의 중복수혜 여부 확인 필요';
 
 export type JudgmentBody = Omit<Judgment, 'scholarshipId'>;
 
@@ -107,15 +110,27 @@ export function judgeRecord(
     deadlinePassed: !isOpen(earliestDeadline(record.schedule), ctx.now),
   };
 
-  // 유형별 판정: 조건은 공통이고 금액·중복 규칙만 다르다. 중복수혜(4주차) 전에는 유형마다 같은 결과.
+  // 유형별 판정: 조건은 공통이고 금액·중복 규칙만 다르다.
+  // 중복수혜 판정(4주차) 전까지는 수혜 내역이 있고 해당 유형에 allowed 가 아닌 중복 규칙이 있으면
+  // eligible 을 check_needed 로 낮춘다 (잘못된 eligible 방지).
+  const hasReceipts = (profile.receipts?.length ?? 0) > 0;
+  const lower = (r: JudgmentResult, track: NonNullable<RecordInput['tracks']>[number] | undefined) =>
+    r === 'eligible' && hasReceipts && (track?.duplicate_rules ?? []).some((d) => d.type !== 'allowed');
+
   if (record.track_selection === 'one_of' && (record.tracks?.length ?? 0) > 0) {
     const byTrack: TrackJudgment[] = (record.tracks ?? []).map((t, track) => ({
       track,
       ...(t.name !== undefined ? { name: t.name } : {}),
-      result: base,
+      result: lower(base, t) ? 'check_needed' : base,
+      ...(lower(base, t) ? { reason: DUPLICATE_REASON } : {}),
     }));
     body.byTrack = byTrack;
     body.result = bestResult(byTrack.map((t) => t.result));
+    const best = byTrack.find((t) => t.result === body.result);
+    if (best?.reason) body.resultReason = best.reason;
+  } else if (lower(base, record.tracks?.[0])) {
+    body.result = 'check_needed';
+    body.resultReason = DUPLICATE_REASON;
   }
   return body;
 }
@@ -135,4 +150,24 @@ function anyOfReason(
     return shown.map((m) => m.reason).join(', ');
   });
   return parts.join(' 또는 ');
+}
+
+/** 상세 판정을 목록용으로 줄인다 (reason·evidence 제거, selfChecks·unparsed 는 개수만). */
+export function summarizeJudgment(j: Judgment): JudgmentSummary {
+  return {
+    scholarshipId: j.scholarshipId,
+    result: j.result,
+    conditions: j.conditions.map((c) => ({
+      path: c.path,
+      type: c.type,
+      state: c.state,
+      ...(c.criteria ? { criteria: c.criteria } : {}),
+    })),
+    selfChecksCount: j.selfChecks.length,
+    unparsedCount: j.unparsed.length,
+    ...(j.byTrack
+      ? { byTrack: j.byTrack.map((t) => ({ track: t.track, ...(t.name !== undefined ? { name: t.name } : {}), result: t.result })) }
+      : {}),
+    deadlinePassed: j.deadlinePassed,
+  };
 }
