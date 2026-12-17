@@ -1,0 +1,28 @@
+# sejong-scholarship-BE
+
+@../sejong-scholarship-docs/guides/agent-rules.md
+@AGENTS.md
+
+## 이 레포 규칙
+
+- 스택: NestJS 12 (ESM, 상대 import는 `.js`로 끝남) · **Prisma 6** · PostgreSQL 16 · Vitest · oxlint.
+- **Prisma는 6.x 고정.** 7·8로 올리지 않는다 (7에서 오류). Prisma 7 방식(`prisma.config.ts`, `prisma-client` generator, driver adapter)을 쓰지 않는다. `prisma init`이 만들어도 지운다.
+- 포트 4000. 로컬 DB: 개발 `sejong_scholarship_dev`, 테스트 `sejong_scholarship_test`. 에이전트가 따로 띄울 때는 다른 포트.
+- 테스트·e2e는 테스트 DB로: `DATABASE_URL=postgresql://<user>@localhost:5432/sejong_scholarship_test npm run test:e2e`.
+- 마이그레이션 생성: `prisma migrate dev --create-only`를 **임시 DB**(`createdb sejong_scholarship_<작업명>_test`)에 대고 만들고, 확인 후 그 DB를 지운다. 개발 DB에는 `prisma migrate deploy`만, 전에 `pg_dump -Fc -d sejong_scholarship_dev -f backup.dump`.
+- 모든 앱 설정(ValidationPipe 화이트리스트, Swagger)은 `src/setup-app.ts` 한 곳. main · e2e · openapi 내보내기가 같이 쓴다.
+- 엔드포인트를 추가·변경하면 Swagger 데코레이터를 달고 `npm run openapi:export` → `openapi.json` 커밋 (CI가 최신 여부 검사).
+- 매칭·중복수혜 판정 로직은 순수 함수로 두고 pipeline 레포 `fixtures/judgment/*.json`을 테스트 입력으로 쓴다.
+- `@nestjs/observe`(외부 관측 서비스)는 쓰지 않는다. `nest` 생성기가 다시 넣으면 지운다.
+
+## 명령
+
+| 할 일 | 명령 |
+|---|---|
+| 설치 | `npm ci` (postinstall에서 `prisma generate`) |
+| 개발 서버 | `npm run start:dev` → http://localhost:4000/health · /docs |
+| 단위 테스트 | `npm test` |
+| e2e | `npm run test:e2e` (테스트 DB) |
+| 린트 · 타입 | `npm run lint` · `npm run typecheck` |
+| 마이그레이션 적용 | `npm run db:deploy` |
+| API 스펙 | `npm run openapi:export` |
