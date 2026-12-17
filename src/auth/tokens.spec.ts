@@ -9,9 +9,7 @@ describe('tokens', () => {
 
   it('해시는 SHA-256 hex (원문과 다름, 같은 입력은 같은 값)', () => {
     const h = hashToken('abc');
-    expect(h).toBe(
-      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-    );
+    expect(h).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     expect(hashToken('abc')).toBe(h);
   });
 });

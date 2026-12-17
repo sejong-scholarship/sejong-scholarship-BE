@@ -43,9 +43,7 @@ describe('HttpExceptionFilter', () => {
   });
 
   it('ApiException은 code와 추가 필드를 그대로', () => {
-    const out = run(
-      new ApiException(409, 'RUN_IN_PROGRESS', '이미', { run: { id: 'x' } }),
-    );
+    const out = run(new ApiException(409, 'RUN_IN_PROGRESS', '이미', { run: { id: 'x' } }));
     expect(out).toEqual({
       status: 409,
       body: {
@@ -62,9 +60,7 @@ describe('HttpExceptionFilter', () => {
   });
 
   it('알 수 없는 오류 → 500 INTERNAL_ERROR, 내부 메시지는 응답 대신 로그로', () => {
-    const logged = vi
-      .spyOn(Logger.prototype, 'error')
-      .mockImplementation(() => {});
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     const out = run(new Error('db password is hunter2'));
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();

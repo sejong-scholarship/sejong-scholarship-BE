@@ -6,8 +6,6 @@ export interface AuthUser {
 }
 
 // 사용자 ID는 토큰에서만 얻는다 (JwtAuthGuard가 채움).
-export const CurrentUser = createParamDecorator(
-  (_: unknown, ctx: ExecutionContext): AuthUser => {
-    return ctx.switchToHttp().getRequest<Request & { user: AuthUser }>().user;
-  },
-);
+export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => {
+  return ctx.switchToHttp().getRequest<Request & { user: AuthUser }>().user;
+});

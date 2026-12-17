@@ -27,9 +27,7 @@ describe('validateEnv', () => {
   });
 
   it('postgres 주소가 아니면 실패', () => {
-    expect(() => validateEnv({ ...BASE, DATABASE_URL: 'mysql://x' })).toThrow(
-      /DATABASE_URL/,
-    );
+    expect(() => validateEnv({ ...BASE, DATABASE_URL: 'mysql://x' })).toThrow(/DATABASE_URL/);
   });
 
   it('PORT가 숫자가 아니면 실패', () => {
@@ -40,24 +38,20 @@ describe('validateEnv', () => {
 describe('validateEnv — ADMIN_TOKEN', () => {
   it('없거나 비면 undefined (관리자 API 비활성)', () => {
     expect(validateEnv(BASE).ADMIN_TOKEN).toBeUndefined();
-    expect(
-      validateEnv({ ...BASE, ADMIN_TOKEN: '' }).ADMIN_TOKEN,
-    ).toBeUndefined();
+    expect(validateEnv({ ...BASE, ADMIN_TOKEN: '' }).ADMIN_TOKEN).toBeUndefined();
   });
 
   it('있으면 그대로', () => {
-    expect(validateEnv({ ...BASE, ADMIN_TOKEN: 'abc123' }).ADMIN_TOKEN).toBe(
-      'abc123',
-    );
+    expect(validateEnv({ ...BASE, ADMIN_TOKEN: 'abc123' }).ADMIN_TOKEN).toBe('abc123');
   });
 });
 
 describe('validateEnv — 학생 인증', () => {
   it('JWT_SECRET 없거나 32자 미만이면 실패', () => {
     expect(() => validateEnv({ DATABASE_URL: URL })).toThrow(/JWT_SECRET/);
-    expect(() =>
-      validateEnv({ DATABASE_URL: URL, JWT_SECRET: 'a'.repeat(31) }),
-    ).toThrow(/JWT_SECRET/);
+    expect(() => validateEnv({ DATABASE_URL: URL, JWT_SECRET: 'a'.repeat(31) })).toThrow(
+      /JWT_SECRET/,
+    );
   });
 
   it('ALLOWED_EMAIL_DOMAINS는 쉼표 구분·소문자 정규화', () => {
@@ -69,30 +63,22 @@ describe('validateEnv — 학생 인증', () => {
   });
 
   it('도메인 형식이 이상하면 실패', () => {
-    expect(() =>
-      validateEnv({ ...BASE, ALLOWED_EMAIL_DOMAINS: 'a@b.com' }),
-    ).toThrow(/ALLOWED_EMAIL_DOMAINS/);
+    expect(() => validateEnv({ ...BASE, ALLOWED_EMAIL_DOMAINS: 'a@b.com' })).toThrow(
+      /ALLOWED_EMAIL_DOMAINS/,
+    );
   });
 
   it('FR_ORIGIN은 origin으로 정규화, 잘못되면 실패', () => {
-    expect(
-      validateEnv({ ...BASE, FR_ORIGIN: 'https://app.example.com/' }).FR_ORIGIN,
-    ).toBe('https://app.example.com');
-    expect(() => validateEnv({ ...BASE, FR_ORIGIN: 'not a url' })).toThrow(
-      /FR_ORIGIN/,
+    expect(validateEnv({ ...BASE, FR_ORIGIN: 'https://app.example.com/' }).FR_ORIGIN).toBe(
+      'https://app.example.com',
     );
-    expect(() => validateEnv({ ...BASE, FR_ORIGIN: 'ftp://x.com' })).toThrow(
-      /FR_ORIGIN/,
-    );
+    expect(() => validateEnv({ ...BASE, FR_ORIGIN: 'not a url' })).toThrow(/FR_ORIGIN/);
+    expect(() => validateEnv({ ...BASE, FR_ORIGIN: 'ftp://x.com' })).toThrow(/FR_ORIGIN/);
   });
 
   it('MAIL_MOCK · COOKIE_SECURE는 true/false만', () => {
     expect(validateEnv({ ...BASE, MAIL_MOCK: 'false' }).MAIL_MOCK).toBe(false);
-    expect(validateEnv({ ...BASE, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(
-      true,
-    );
-    expect(() => validateEnv({ ...BASE, MAIL_MOCK: 'yes' })).toThrow(
-      /MAIL_MOCK/,
-    );
+    expect(validateEnv({ ...BASE, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
+    expect(() => validateEnv({ ...BASE, MAIL_MOCK: 'yes' })).toThrow(/MAIL_MOCK/);
   });
 });

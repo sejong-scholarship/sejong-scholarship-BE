@@ -23,10 +23,7 @@ import {
 import { ErrorResponseDto } from '../../common/error-response.dto.js';
 import { ADMIN_SECURITY } from '../admin-security.js';
 import { AdminTokenGuard } from '../admin-token.guard.js';
-import {
-  CollectionRunDto,
-  RunInProgressErrorDto,
-} from './collection-run.dto.js';
+import { CollectionRunDto, RunInProgressErrorDto } from './collection-run.dto.js';
 import { CollectionRunsService } from './collection-runs.service.js';
 import { CreateCollectionRunDto } from './create-collection-run.dto.js';
 import { ListCollectionRunsQueryDto } from './list-collection-runs.query.js';
@@ -64,9 +61,7 @@ export class CollectionRunsController {
     type: ErrorResponseDto,
     description: 'VALIDATION_FAILED',
   })
-  list(
-    @Query() query: ListCollectionRunsQueryDto,
-  ): Promise<CollectionRunDto[]> {
+  list(@Query() query: ListCollectionRunsQueryDto): Promise<CollectionRunDto[]> {
     return this.runs.list(query);
   }
 

@@ -22,12 +22,7 @@ import { RateLimiter } from './rate-limiter.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [
-    AuthService,
-    RateLimiter,
-    JwtAuthGuard,
-    { provide: CLOCK, useValue: systemClock },
-  ],
+  providers: [AuthService, RateLimiter, JwtAuthGuard, { provide: CLOCK, useValue: systemClock }],
   exports: [JwtAuthGuard, JwtModule, RateLimiter, CLOCK],
 })
 export class AuthModule {}

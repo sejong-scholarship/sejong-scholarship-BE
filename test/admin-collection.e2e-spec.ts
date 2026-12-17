@@ -23,8 +23,7 @@ describe('Admin collection (e2e)', () => {
   const get = (url: string) => api().get(url).set('x-admin-token', TOKEN);
   const post = (url: string, body?: object) =>
     api().post(url).set('x-admin-token', TOKEN).send(body);
-  const put = (url: string, body: object) =>
-    api().put(url).set('x-admin-token', TOKEN).send(body);
+  const put = (url: string, body: object) => api().put(url).set('x-admin-token', TOKEN).send(body);
 
   beforeAll(async () => {
     // 이 테스트는 수집 테이블을 비운다 — 테스트 DB에서만 돈다.
@@ -73,14 +72,8 @@ describe('Admin collection (e2e)', () => {
     });
 
     it('토큰 틀리면 404', async () => {
-      await api()
-        .get('/admin/session')
-        .set('x-admin-token', `${TOKEN}x`)
-        .expect(404);
-      await api()
-        .get('/admin/session')
-        .set('x-admin-token', 'wrong')
-        .expect(404);
+      await api().get('/admin/session').set('x-admin-token', `${TOKEN}x`).expect(404);
+      await api().get('/admin/session').set('x-admin-token', 'wrong').expect(404);
     });
 
     it('토큰 없이 잘못된 본문을 보내도 400이 아니라 404', async () => {
@@ -131,9 +124,7 @@ describe('Admin collection (e2e)', () => {
         stale: false,
       });
       expect(res.body.id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(new Date(res.body.requestedAt).toISOString()).toBe(
-        res.body.requestedAt,
-      );
+      expect(new Date(res.body.requestedAt).toISOString()).toBe(res.body.requestedAt);
     });
 
     it('options 없으면 {}', async () => {
@@ -185,16 +176,12 @@ describe('Admin collection (e2e)', () => {
           status: 'succeeded',
         },
       });
-      await post('/admin/collection-runs', { source: 'sejong_board' }).expect(
-        201,
-      );
+      await post('/admin/collection-runs', { source: 'sejong_board' }).expect(201);
     });
 
     it('동시에 여러 요청이 와도 하나만 생성', async () => {
       const results = await Promise.all(
-        Array.from({ length: 8 }, () =>
-          post('/admin/collection-runs', { source: 'sejong_board' }),
-        ),
+        Array.from({ length: 8 }, () => post('/admin/collection-runs', { source: 'sejong_board' })),
       );
       const statuses = results.map((r) => r.status);
       expect(statuses.filter((s) => s === 201)).toHaveLength(1);
@@ -243,9 +230,7 @@ describe('Admin collection (e2e)', () => {
 
     it('limit', async () => {
       await seed(5);
-      const res = await get(
-        '/admin/collection-runs?limit=2&source=sejong_board',
-      ).expect(200);
+      const res = await get('/admin/collection-runs?limit=2&source=sejong_board').expect(200);
       expect(res.body).toHaveLength(2);
     });
 
@@ -254,19 +239,14 @@ describe('Admin collection (e2e)', () => {
       await prisma.collectionRun.create({
         data: { source: 'other', trigger: 'manual' },
       });
-      const res = await get(
-        '/admin/collection-runs?source=sejong_board',
-      ).expect(200);
+      const res = await get('/admin/collection-runs?source=sejong_board').expect(200);
       expect(res.body).toHaveLength(2);
     });
 
-    it.each(['limit=0', 'limit=101', 'limit=x', 'source=other', 'foo=1'])(
-      '%s → 400',
-      async (q) => {
-        const res = await get(`/admin/collection-runs?${q}`).expect(400);
-        expect(res.body.code).toBe('VALIDATION_FAILED');
-      },
-    );
+    it.each(['limit=0', 'limit=101', 'limit=x', 'source=other', 'foo=1'])('%s → 400', async (q) => {
+      const res = await get(`/admin/collection-runs?${q}`).expect(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+    });
 
     it('오래 대기 중인 실행은 stale', async () => {
       await prisma.collectionRun.create({
@@ -286,9 +266,7 @@ describe('Admin collection (e2e)', () => {
       const created = await post('/admin/collection-runs', {
         source: 'sejong_board',
       }).expect(201);
-      const res = await get(`/admin/collection-runs/${created.body.id}`).expect(
-        200,
-      );
+      const res = await get(`/admin/collection-runs/${created.body.id}`).expect(200);
       expect(res.body).toEqual(created.body);
     });
 
@@ -306,18 +284,14 @@ describe('Admin collection (e2e)', () => {
       const created = await post('/admin/collection-runs', {
         source: 'sejong_board',
       }).expect(201);
-      const res = await post(
-        `/admin/collection-runs/${created.body.id}/cancel`,
-      ).expect(200);
+      const res = await post(`/admin/collection-runs/${created.body.id}/cancel`).expect(200);
       expect(res.body).toMatchObject({
         id: created.body.id,
         status: 'cancelled',
       });
       expect(res.body.finishedAt).not.toBeNull();
       // 취소 후 새 요청 가능
-      await post('/admin/collection-runs', { source: 'sejong_board' }).expect(
-        201,
-      );
+      await post('/admin/collection-runs', { source: 'sejong_board' }).expect(201);
     });
 
     it('running → cancelRequested만 true', async () => {
@@ -329,9 +303,7 @@ describe('Admin collection (e2e)', () => {
           startedAt: new Date(),
         },
       });
-      const res = await post(`/admin/collection-runs/${run.id}/cancel`).expect(
-        200,
-      );
+      const res = await post(`/admin/collection-runs/${run.id}/cancel`).expect(200);
       expect(res.body).toMatchObject({
         status: 'running',
         cancelRequested: true,
@@ -350,9 +322,7 @@ describe('Admin collection (e2e)', () => {
             finishedAt: new Date(),
           },
         });
-        const res = await post(
-          `/admin/collection-runs/${run.id}/cancel`,
-        ).expect(409);
+        const res = await post(`/admin/collection-runs/${run.id}/cancel`).expect(409);
         expect(res.body).toMatchObject({
           statusCode: 409,
           code: 'RUN_FINISHED',
@@ -361,18 +331,14 @@ describe('Admin collection (e2e)', () => {
     );
 
     it('없는 id → 404', async () => {
-      await post(
-        '/admin/collection-runs/00000000-0000-4000-8000-000000000000/cancel',
-      ).expect(404);
+      await post('/admin/collection-runs/00000000-0000-4000-8000-000000000000/cancel').expect(404);
     });
 
     it('빈 본문 허용', async () => {
       const created = await post('/admin/collection-runs', {
         source: 'sejong_board',
       }).expect(201);
-      await post(`/admin/collection-runs/${created.body.id}/cancel`, {}).expect(
-        200,
-      );
+      await post(`/admin/collection-runs/${created.body.id}/cancel`, {}).expect(200);
     });
   });
 
@@ -412,7 +378,9 @@ describe('Admin collection (e2e)', () => {
         options: { maxPages: 2, onlyNew: false },
       });
       const list = await get('/admin/collection-schedules').expect(200);
-      expect(list.body[0].enabled).toBe(true);
+      expect(list.body.find((s: { source: string }) => s.source === 'sejong_board').enabled).toBe(
+        true,
+      );
     });
 
     it('PUT options 생략하면 기존 options 유지', async () => {
@@ -437,10 +405,7 @@ describe('Admin collection (e2e)', () => {
       [{ enabled: true, times: ['07:00'], extra: 1 }],
       [{ enabled: true, times: ['07:00'], options: { maxPages: 0 } }],
     ])('PUT 잘못된 본문 %o → 400', async (body) => {
-      const res = await put(
-        '/admin/collection-schedules/sejong_board',
-        body,
-      ).expect(400);
+      const res = await put('/admin/collection-schedules/sejong_board', body).expect(400);
       expect(res.body.code).toBe('VALIDATION_FAILED');
     });
 

@@ -12,10 +12,7 @@ import type { Env } from '../config/env.validation.js';
 export const ADMIN_TOKEN_HEADER = 'x-admin-token';
 
 // 상수 시간 비교. 길이가 다르면 바로 false (길이만 드러남).
-export function tokensMatch(
-  expected: string | undefined,
-  provided: string | undefined,
-): boolean {
+export function tokensMatch(expected: string | undefined, provided: string | undefined): boolean {
   if (!expected || !provided) return false;
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(provided, 'utf8');

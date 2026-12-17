@@ -46,10 +46,7 @@ describe('Me (e2e)', () => {
       ['PUT', '/me/profile'],
       ['DELETE', '/me'],
     ])('토큰 없이 %s %s → 401 UNAUTHORIZED', async (method, url) => {
-      const res = await ctx
-        .api()
-        [method.toLowerCase() as 'get'](url)
-        .expect(401);
+      const res = await ctx.api()[method.toLowerCase() as 'get'](url).expect(401);
       expect(res.body.code).toBe('UNAUTHORIZED');
     });
 
@@ -65,15 +62,8 @@ describe('Me (e2e)', () => {
     });
 
     it('GET /me는 id·email·createdAt만 (비밀번호 해시 없음)', async () => {
-      const { accessToken, userId } = await registerAndLogin(
-        ctx,
-        'A@sju.ac.kr',
-      );
-      const res = await ctx
-        .api()
-        .get('/me')
-        .set(bearer(accessToken))
-        .expect(200);
+      const { accessToken, userId } = await registerAndLogin(ctx, 'A@sju.ac.kr');
+      const res = await ctx.api().get('/me').set(bearer(accessToken)).expect(200);
       expect(res.body).toEqual({
         id: userId,
         email: 'a@sju.ac.kr',
@@ -85,11 +75,7 @@ describe('Me (e2e)', () => {
   describe('프로필', () => {
     it('저장 전 조회는 404', async () => {
       const { accessToken } = await registerAndLogin(ctx, 'a@sju.ac.kr');
-      const res = await ctx
-        .api()
-        .get('/me/profile')
-        .set(bearer(accessToken))
-        .expect(404);
+      const res = await ctx.api().get('/me/profile').set(bearer(accessToken)).expect(404);
       expect(res.body.code).toBe('NOT_FOUND');
     });
 
@@ -102,25 +88,12 @@ describe('Me (e2e)', () => {
         .send(profile())
         .expect(200);
       expect(put.body).toEqual(profile());
-      const got = await ctx
-        .api()
-        .get('/me/profile')
-        .set(bearer(accessToken))
-        .expect(200);
+      const got = await ctx.api().get('/me/profile').set(bearer(accessToken)).expect(200);
       expect(got.body).toEqual(profile());
 
       const next = { ...profile(), grade_level: 4 };
-      await ctx
-        .api()
-        .put('/me/profile')
-        .set(bearer(accessToken))
-        .send(next)
-        .expect(200);
-      const again = await ctx
-        .api()
-        .get('/me/profile')
-        .set(bearer(accessToken))
-        .expect(200);
+      await ctx.api().put('/me/profile').set(bearer(accessToken)).send(next).expect(200);
+      const again = await ctx.api().get('/me/profile').set(bearer(accessToken)).expect(200);
       expect(again.body.grade_level).toBe(4);
       expect(await ctx.prisma.profile.count()).toBe(1);
     });
@@ -151,12 +124,7 @@ describe('Me (e2e)', () => {
     it('남의 프로필은 볼 수도 덮어쓸 수도 없다 (ID는 토큰에서만)', async () => {
       const a = await registerAndLogin(ctx, 'a@sju.ac.kr');
       const b = await registerAndLogin(ctx, 'b@sju.ac.kr');
-      await ctx
-        .api()
-        .put('/me/profile')
-        .set(bearer(a.accessToken))
-        .send(profile())
-        .expect(200);
+      await ctx.api().put('/me/profile').set(bearer(a.accessToken)).send(profile()).expect(200);
       // b는 자기 프로필이 없다
       await ctx.api().get('/me/profile').set(bearer(b.accessToken)).expect(404);
       // b가 저장해도 a 것은 그대로
@@ -166,27 +134,16 @@ describe('Me (e2e)', () => {
         .set(bearer(b.accessToken))
         .send({ ...profile(), grade_level: 1 })
         .expect(200);
-      const aProfile = await ctx
-        .api()
-        .get('/me/profile')
-        .set(bearer(a.accessToken))
-        .expect(200);
+      const aProfile = await ctx.api().get('/me/profile').set(bearer(a.accessToken)).expect(200);
       expect(aProfile.body.grade_level).toBe(3);
       // 사용자 ID를 URL로 지정하는 경로는 없다
-      await ctx
-        .api()
-        .get(`/me/${a.userId}/profile`)
-        .set(bearer(b.accessToken))
-        .expect(404);
+      await ctx.api().get(`/me/${a.userId}/profile`).set(bearer(b.accessToken)).expect(404);
     });
   });
 
   describe('탈퇴 ME-4', () => {
     it('비밀번호가 틀리면 401, 계정은 그대로', async () => {
-      const { accessToken, userId } = await registerAndLogin(
-        ctx,
-        'a@sju.ac.kr',
-      );
+      const { accessToken, userId } = await registerAndLogin(ctx, 'a@sju.ac.kr');
       const res = await ctx
         .api()
         .delete('/me')
@@ -195,32 +152,18 @@ describe('Me (e2e)', () => {
         .expect(401);
       expect(res.body.code).toBe('INVALID_CREDENTIALS');
       expect(
-        (await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } }))
-          .deletedAt,
+        (await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } })).deletedAt,
       ).toBeNull();
     });
 
     it('비밀번호 없으면 400', async () => {
       const { accessToken } = await registerAndLogin(ctx, 'a@sju.ac.kr');
-      await ctx
-        .api()
-        .delete('/me')
-        .set(bearer(accessToken))
-        .send({})
-        .expect(400);
+      await ctx.api().delete('/me').set(bearer(accessToken)).send({}).expect(400);
     });
 
     it('탈퇴하면 프로필·토큰 삭제, 이메일 치환, 이후 토큰·로그인·refresh 모두 불가', async () => {
-      const { accessToken, userId, cookie } = await registerAndLogin(
-        ctx,
-        'a@sju.ac.kr',
-      );
-      await ctx
-        .api()
-        .put('/me/profile')
-        .set(bearer(accessToken))
-        .send(profile())
-        .expect(200);
+      const { accessToken, userId, cookie } = await registerAndLogin(ctx, 'a@sju.ac.kr');
+      await ctx.api().put('/me/profile').set(bearer(accessToken)).send(profile()).expect(200);
 
       await ctx
         .api()

@@ -8,10 +8,7 @@ export function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, { type: argon2.argon2id });
 }
 
-export async function verifyPassword(
-  hash: string,
-  password: string,
-): Promise<boolean> {
+export async function verifyPassword(hash: string, password: string): Promise<boolean> {
   try {
     return await argon2.verify(hash, password);
   } catch {
@@ -20,10 +17,7 @@ export async function verifyPassword(
 }
 
 // 비밀번호 규칙 (auth.md): 10자 이상, 72바이트 이하, 이메일과 같으면 안 됨. 문제 없으면 null.
-export function passwordProblem(
-  password: string,
-  email: string,
-): string | null {
+export function passwordProblem(password: string, email: string): string | null {
   if (Array.from(password).length < PASSWORD_MIN_LENGTH) {
     return `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다`;
   }

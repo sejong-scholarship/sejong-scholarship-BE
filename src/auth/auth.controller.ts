@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Post,
-  Req,
-  Res,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   ApiAcceptedResponse,
@@ -31,11 +23,7 @@ import {
   VerifyEmailDto,
 } from './auth.dto.js';
 import { AuthService } from './auth.service.js';
-import {
-  clearRefreshCookie,
-  REFRESH_COOKIE,
-  setRefreshCookie,
-} from './refresh-cookie.js';
+import { clearRefreshCookie, REFRESH_COOKIE, setRefreshCookie } from './refresh-cookie.js';
 
 const ACCEPTED: AcceptedDto = {
   message: '요청을 받았습니다. 메일함을 확인해 주세요',
@@ -61,10 +49,7 @@ export class AuthController {
     type: ErrorResponseDto,
     description: 'RATE_LIMITED',
   })
-  async signup(
-    @Body() dto: SignupDto,
-    @Req() req: Request,
-  ): Promise<AcceptedDto> {
+  async signup(@Body() dto: SignupDto, @Req() req: Request): Promise<AcceptedDto> {
     await this.auth.signup(dto.email, dto.password, clientIp(req));
     return ACCEPTED;
   }
@@ -75,8 +60,7 @@ export class AuthController {
   @ApiNoContentResponse()
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
-    description:
-      'VALIDATION_FAILED · TOKEN_INVALID (없음·만료·사용됨 구분 안 함)',
+    description: 'VALIDATION_FAILED · TOKEN_INVALID (없음·만료·사용됨 구분 안 함)',
   })
   async verifyEmail(@Body() dto: VerifyEmailDto): Promise<void> {
     await this.auth.verifyEmail(dto.token);
@@ -90,10 +74,7 @@ export class AuthController {
     type: ErrorResponseDto,
     description: 'RATE_LIMITED',
   })
-  async resend(
-    @Body() dto: ResendVerificationDto,
-    @Req() req: Request,
-  ): Promise<AcceptedDto> {
+  async resend(@Body() dto: ResendVerificationDto, @Req() req: Request): Promise<AcceptedDto> {
     await this.auth.resendVerification(dto.email, clientIp(req));
     return ACCEPTED;
   }
@@ -119,11 +100,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AccessTokenDto> {
-    const tokens = await this.auth.login(
-      dto.email,
-      dto.password,
-      clientIp(req),
-    );
+    const tokens = await this.auth.login(dto.email, dto.password, clientIp(req));
     setRefreshCookie(res, tokens.refreshToken, this.secure());
     return { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
   }
@@ -154,10 +131,7 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'AUTH-6 로그아웃 (refresh 폐기·쿠키 삭제)' })
   @ApiNoContentResponse()
-  async logout(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<void> {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.logout(refreshTokenOf(req));
     clearRefreshCookie(res, this.secure());
   }
@@ -168,9 +142,7 @@ export class AuthController {
 }
 
 function refreshTokenOf(req: Request): string | undefined {
-  const value = (req.cookies as Record<string, unknown> | undefined)?.[
-    REFRESH_COOKIE
-  ];
+  const value = (req.cookies as Record<string, unknown> | undefined)?.[REFRESH_COOKIE];
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 

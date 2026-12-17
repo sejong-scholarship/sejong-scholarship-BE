@@ -1,10 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
-import {
-  COLLECTION_SOURCES,
-  type CollectionSource,
-} from '../collection-sources.js';
+import { COLLECTION_SOURCES, type CollectionSource } from '../collection-sources.js';
 
 export class ListCollectionRunsQueryDto {
   @ApiPropertyOptional({ enum: COLLECTION_SOURCES })

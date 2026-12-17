@@ -10,12 +10,7 @@ import { MAIL_SENDER, type MailSender } from '../mail/mail-sender.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isAllowedDomain, normalizeEmail } from './email.js';
 import { hashPassword, passwordProblem, verifyPassword } from './password.js';
-import {
-  LOGIN_RULE,
-  MAIL_EMAIL_RULE,
-  MAIL_IP_RULE,
-  RateLimiter,
-} from './rate-limiter.js';
+import { LOGIN_RULE, MAIL_EMAIL_RULE, MAIL_IP_RULE, RateLimiter } from './rate-limiter.js';
 import { generateToken, hashToken } from './tokens.js';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
@@ -48,12 +43,7 @@ export class AuthService {
     const email = normalizeEmail(rawEmail);
     const problem = passwordProblem(password, email);
     if (problem) throw new ApiException(400, 'VALIDATION_FAILED', problem);
-    if (
-      !isAllowedDomain(
-        email,
-        this.config.get('ALLOWED_EMAIL_DOMAINS', { infer: true }),
-      )
-    ) {
+    if (!isAllowedDomain(email, this.config.get('ALLOWED_EMAIL_DOMAINS', { infer: true }))) {
       throw new ApiException(
         400,
         'EMAIL_DOMAIN_NOT_ALLOWED',
@@ -74,11 +64,7 @@ export class AuthService {
     try {
       user = await this.prisma.user.create({ data: { email, passwordHash } });
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      )
-        return; // 동시 가입
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return; // 동시 가입
       throw e;
     }
     await this.sendVerification(user);
@@ -91,8 +77,7 @@ export class AuthService {
       where: { tokenHash: hashToken(token) },
       include: { user: true },
     });
-    if (!row || row.usedAt || row.expiresAt <= now || row.user.deletedAt)
-      throw tokenInvalid();
+    if (!row || row.usedAt || row.expiresAt <= now || row.user.deletedAt) throw tokenInvalid();
     await this.prisma.$transaction(async (tx) => {
       // 조건부 갱신으로 동시에 두 번 눌러도 한 번만 성공
       const { count } = await tx.emailVerification.updateMany({
@@ -118,20 +103,13 @@ export class AuthService {
   }
 
   // AUTH-4
-  async login(
-    rawEmail: string,
-    password: string,
-    ip: string,
-  ): Promise<IssuedTokens> {
+  async login(rawEmail: string, password: string, ip: string): Promise<IssuedTokens> {
     const email = normalizeEmail(rawEmail);
     this.limiter.consume([{ key: `login:${email}|${ip}`, rule: LOGIN_RULE }]);
     const user = await this.prisma.user.findFirst({
       where: { email, deletedAt: null },
     });
-    const ok = await verifyPassword(
-      user?.passwordHash ?? (await this.getDummyHash()),
-      password,
-    );
+    const ok = await verifyPassword(user?.passwordHash ?? (await this.getDummyHash()), password);
     if (!user || !ok) {
       throw new ApiException(
         401,
@@ -140,11 +118,7 @@ export class AuthService {
       );
     }
     if (!user.emailVerifiedAt) {
-      throw new ApiException(
-        403,
-        'EMAIL_NOT_VERIFIED',
-        '메일 인증을 먼저 완료해 주세요',
-      );
+      throw new ApiException(403, 'EMAIL_NOT_VERIFIED', '메일 인증을 먼저 완료해 주세요');
     }
     return this.issue(user.id, randomUUID());
   }
@@ -160,16 +134,10 @@ export class AuthService {
     if (!row) throw refreshInvalid();
     if (row.revokedAt) {
       await this.revokeFamily(row.familyId, now);
-      this.logger.warn(
-        `refresh 재사용 감지: user=${row.userId} family=${row.familyId}`,
-      );
+      this.logger.warn(`refresh 재사용 감지: user=${row.userId} family=${row.familyId}`);
       throw refreshInvalid();
     }
-    if (
-      row.expiresAt <= now ||
-      row.user.deletedAt ||
-      !row.user.emailVerifiedAt
-    ) {
+    if (row.expiresAt <= now || row.user.deletedAt || !row.user.emailVerifiedAt) {
       throw refreshInvalid();
     }
     const { count } = await this.prisma.refreshToken.updateMany({
@@ -218,9 +186,7 @@ export class AuthService {
       );
     } catch (e) {
       // 발송 실패가 계정 존재 여부를 드러내는 응답 차이가 되면 안 된다 — 로그만
-      this.logger.error(
-        `인증 메일 발송 실패: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      this.logger.error(`인증 메일 발송 실패: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -256,11 +222,7 @@ export class AuthService {
 }
 
 function tokenInvalid(): ApiException {
-  return new ApiException(
-    400,
-    'TOKEN_INVALID',
-    '인증 링크가 올바르지 않거나 만료되었습니다',
-  );
+  return new ApiException(400, 'TOKEN_INVALID', '인증 링크가 올바르지 않거나 만료되었습니다');
 }
 
 function refreshInvalid(): ApiException {

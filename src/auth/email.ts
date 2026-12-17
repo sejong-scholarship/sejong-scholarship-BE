@@ -4,10 +4,7 @@ export function normalizeEmail(email: string): string {
 }
 
 // 도메인이 허용 목록에 정확히 있는지 (서브도메인은 별도로 적어야 함).
-export function isAllowedDomain(
-  email: string,
-  allowed: readonly string[],
-): boolean {
+export function isAllowedDomain(email: string, allowed: readonly string[]): boolean {
   const at = email.lastIndexOf('@');
   if (at < 0) return false;
   return allowed.includes(email.slice(at + 1));

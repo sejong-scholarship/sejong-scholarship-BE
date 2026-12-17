@@ -14,8 +14,7 @@ import type { ValidatorConstraintInterface } from 'class-validator';
 @ValidatorConstraint({ name: 'isCalendarDate' })
 export class IsCalendarDate implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-      return false;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const d = new Date(`${value}T00:00:00Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
   }
@@ -61,8 +60,6 @@ export class CollectionOptionsDto {
 }
 
 // DTO 인스턴스 → DB jsonb 값 (undefined 필드 제거)
-export function toOptionsJson(
-  options: CollectionOptionsDto | undefined,
-): Record<string, unknown> {
+export function toOptionsJson(options: CollectionOptionsDto | undefined): Record<string, unknown> {
   return JSON.parse(JSON.stringify(options ?? {})) as Record<string, unknown>;
 }

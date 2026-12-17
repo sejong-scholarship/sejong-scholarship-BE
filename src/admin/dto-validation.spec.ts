@@ -14,8 +14,7 @@ async function errorsOf<T extends object>(cls: new () => T, plain: unknown) {
 }
 
 describe('UpdateCollectionScheduleDto — times', () => {
-  const ok = (times: unknown) =>
-    errorsOf(UpdateCollectionScheduleDto, { enabled: true, times });
+  const ok = (times: unknown) => errorsOf(UpdateCollectionScheduleDto, { enabled: true, times });
 
   it.each([
     ['00:00'],
@@ -38,9 +37,9 @@ describe('UpdateCollectionScheduleDto — times', () => {
   });
 
   it('7개 이상 거부', async () => {
-    expect(
-      await ok(['01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00']),
-    ).toEqual(['times']);
+    expect(await ok(['01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00'])).toEqual([
+      'times',
+    ]);
   });
 
   it('중복 거부', async () => {
@@ -48,20 +47,14 @@ describe('UpdateCollectionScheduleDto — times', () => {
   });
 
   it('enabled 없으면 거부', async () => {
-    expect(
-      await errorsOf(UpdateCollectionScheduleDto, { times: ['07:00'] }),
-    ).toEqual(['enabled']);
+    expect(await errorsOf(UpdateCollectionScheduleDto, { times: ['07:00'] })).toEqual(['enabled']);
   });
 });
 
 describe('CreateCollectionRunDto', () => {
   it('최소 본문 허용', async () => {
-    expect(
-      await errorsOf(CreateCollectionRunDto, { source: 'sejong_board' }),
-    ).toEqual([]);
-    expect(
-      await errorsOf(CreateCollectionRunDto, { source: 'kosaf_api' }),
-    ).toEqual([]);
+    expect(await errorsOf(CreateCollectionRunDto, { source: 'sejong_board' })).toEqual([]);
+    expect(await errorsOf(CreateCollectionRunDto, { source: 'kosaf_api' })).toEqual([]);
   });
 
   it('모든 옵션 허용', async () => {
@@ -79,16 +72,12 @@ describe('CreateCollectionRunDto', () => {
   });
 
   it('모르는 source 거부', async () => {
-    expect(
-      await errorsOf(CreateCollectionRunDto, { source: 'dreamspon' }),
-    ).toEqual(['source']);
+    expect(await errorsOf(CreateCollectionRunDto, { source: 'dreamspon' })).toEqual(['source']);
   });
 
   it('requestedBy 30자 초과 거부', async () => {
     const body = { source: 'sejong_board', requestedBy: 'a'.repeat(31) };
-    expect(await errorsOf(CreateCollectionRunDto, body)).toEqual([
-      'requestedBy',
-    ]);
+    expect(await errorsOf(CreateCollectionRunDto, body)).toEqual(['requestedBy']);
   });
 
   it.each([
@@ -116,17 +105,11 @@ describe('ListCollectionRunsQueryDto', () => {
   });
 
   it('문자열 limit을 숫자로', async () => {
-    expect(
-      plainToInstance(ListCollectionRunsQueryDto, { limit: '5' }).limit,
-    ).toBe(5);
-    expect(await errorsOf(ListCollectionRunsQueryDto, { limit: '5' })).toEqual(
-      [],
-    );
+    expect(plainToInstance(ListCollectionRunsQueryDto, { limit: '5' }).limit).toBe(5);
+    expect(await errorsOf(ListCollectionRunsQueryDto, { limit: '5' })).toEqual([]);
   });
 
   it.each(['0', '101', 'abc'])('limit=%s 거부', async (limit) => {
-    expect(await errorsOf(ListCollectionRunsQueryDto, { limit })).toEqual([
-      'limit',
-    ]);
+    expect(await errorsOf(ListCollectionRunsQueryDto, { limit })).toEqual(['limit']);
   });
 });

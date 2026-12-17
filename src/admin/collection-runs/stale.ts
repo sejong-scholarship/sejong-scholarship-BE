@@ -15,8 +15,7 @@ export interface StaleInput {
 // - running인데 heartbeatAt이 2분 넘게 없음 (아직 heartbeat 전이면 startedAt 기준)
 export function isStale(run: StaleInput, now: Date): boolean {
   const ageFrom = (t: Date) => now.getTime() - t.getTime();
-  if (run.status === 'queued')
-    return ageFrom(run.requestedAt) > QUEUED_STALE_MS;
+  if (run.status === 'queued') return ageFrom(run.requestedAt) > QUEUED_STALE_MS;
   if (run.status === 'running') {
     const last = run.heartbeatAt ?? run.startedAt ?? run.requestedAt;
     return ageFrom(last) > RUNNING_STALE_MS;

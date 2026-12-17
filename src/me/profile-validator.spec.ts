@@ -45,12 +45,8 @@ describe('validateProfile', () => {
   });
 
   it('알 수 없는 키 · 범위 밖 값 → VALIDATION_FAILED', () => {
-    expect(codeOf(() => validateProfile({ ...valid(), extra: 1 }))).toBe(
-      'VALIDATION_FAILED',
-    );
-    expect(codeOf(() => validateProfile({ ...valid(), grade_level: 9 }))).toBe(
-      'VALIDATION_FAILED',
-    );
+    expect(codeOf(() => validateProfile({ ...valid(), extra: 1 }))).toBe('VALIDATION_FAILED');
+    expect(codeOf(() => validateProfile({ ...valid(), grade_level: 9 }))).toBe('VALIDATION_FAILED');
   });
 
   it('배열·null·문자열은 거부', () => {
@@ -74,18 +70,14 @@ describe('validateProfile', () => {
 
   it('client_only가 있으면 SENSITIVE_FIELD_REJECTED', () => {
     const data = { ...valid(), client_only: { income_bracket: 3 } };
-    expect(codeOf(() => validateProfile(data))).toBe(
-      'SENSITIVE_FIELD_REJECTED',
-    );
+    expect(codeOf(() => validateProfile(data))).toBe('SENSITIVE_FIELD_REJECTED');
   });
 
   it('소득분위·특수자격 키는 깊이와 상관없이 거부', () => {
     const data = { ...valid(), receipts: [{ income_bracket: 1 }] };
-    expect(codeOf(() => validateProfile(data))).toBe(
+    expect(codeOf(() => validateProfile(data))).toBe('SENSITIVE_FIELD_REJECTED');
+    expect(codeOf(() => validateProfile({ ...valid(), special_status: [] }))).toBe(
       'SENSITIVE_FIELD_REJECTED',
     );
-    expect(
-      codeOf(() => validateProfile({ ...valid(), special_status: [] })),
-    ).toBe('SENSITIVE_FIELD_REJECTED');
   });
 });

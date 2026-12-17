@@ -61,20 +61,10 @@ export async function registerAndLogin(
   password = PASSWORD,
 ): Promise<{ accessToken: string; cookie: string; userId: string }> {
   await ctx.api().post('/auth/signup').send({ email, password }).expect(202);
-  const mail = [...ctx.mails]
-    .reverse()
-    .find((m) => m.to === email.toLowerCase());
+  const mail = [...ctx.mails].reverse().find((m) => m.to === email.toLowerCase());
   if (!mail) throw new Error('인증 메일이 없다');
-  await ctx
-    .api()
-    .post('/auth/verify-email')
-    .send({ token: mail.token })
-    .expect(204);
-  const res = await ctx
-    .api()
-    .post('/auth/login')
-    .send({ email, password })
-    .expect(200);
+  await ctx.api().post('/auth/verify-email').send({ token: mail.token }).expect(204);
+  const res = await ctx.api().post('/auth/login').send({ email, password }).expect(200);
   const cookie = refreshCookieOf(res.headers['set-cookie']);
   const user = await ctx.prisma.user.findUniqueOrThrow({
     where: { email: email.toLowerCase() },
@@ -87,14 +77,8 @@ export async function registerAndLogin(
 }
 
 // set-cookie 헤더에서 `sjs_refresh=...` 부분만 (요청 Cookie 헤더용)
-export function refreshCookieOf(
-  setCookie: string[] | string | undefined,
-): string {
-  const list = Array.isArray(setCookie)
-    ? setCookie
-    : setCookie
-      ? [setCookie]
-      : [];
+export function refreshCookieOf(setCookie: string[] | string | undefined): string {
+  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
   const found = list.find((c) => c.startsWith('sjs_refresh='));
   if (!found) throw new Error('refresh 쿠키가 없다');
   return found.split(';')[0];

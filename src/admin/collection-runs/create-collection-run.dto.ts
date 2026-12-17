@@ -1,18 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {
-  IsIn,
-  IsObject,
-  IsOptional,
-  IsString,
-  MaxLength,
-  ValidateNested,
-} from 'class-validator';
+import { IsIn, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 import { CollectionOptionsDto } from '../collection-options.dto.js';
-import {
-  COLLECTION_SOURCES,
-  type CollectionSource,
-} from '../collection-sources.js';
+import { COLLECTION_SOURCES, type CollectionSource } from '../collection-sources.js';
 
 export class CreateCollectionRunDto {
   @ApiProperty({ enum: COLLECTION_SOURCES, example: 'sejong_board' })

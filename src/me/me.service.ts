@@ -23,15 +23,11 @@ export class MeService {
 
   async getProfile(userId: string): Promise<Record<string, unknown>> {
     const profile = await this.prisma.profile.findUnique({ where: { userId } });
-    if (!profile)
-      throw new ApiException(404, 'NOT_FOUND', '저장된 프로필이 없습니다');
+    if (!profile) throw new ApiException(404, 'NOT_FOUND', '저장된 프로필이 없습니다');
     return profile.data as Record<string, unknown>;
   }
 
-  async putProfile(
-    userId: string,
-    body: unknown,
-  ): Promise<Record<string, unknown>> {
+  async putProfile(userId: string, body: unknown): Promise<Record<string, unknown>> {
     const data = validateProfile(body);
     const json = data as Prisma.InputJsonObject;
     await this.prisma.profile.upsert({
@@ -48,15 +44,9 @@ export class MeService {
       where: { id: userId },
     });
     if (!(await verifyPassword(user.passwordHash, password))) {
-      throw new ApiException(
-        401,
-        'INVALID_CREDENTIALS',
-        '비밀번호가 올바르지 않습니다',
-      );
+      throw new ApiException(401, 'INVALID_CREDENTIALS', '비밀번호가 올바르지 않습니다');
     }
-    const unusableHash = await hashPassword(
-      `deleted:${userId}:${Math.random()}`,
-    );
+    const unusableHash = await hashPassword(`deleted:${userId}:${Math.random()}`);
     await this.prisma.$transaction([
       this.prisma.profile.deleteMany({ where: { userId } }),
       this.prisma.refreshToken.deleteMany({ where: { userId } }),

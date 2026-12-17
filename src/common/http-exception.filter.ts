@@ -54,9 +54,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
     // 내부 메시지(쿼리·비밀값이 섞일 수 있음)는 응답에 싣지 않고 서버 로그에만
     this.logger.error(
-      exception instanceof Error
-        ? (exception.stack ?? exception.message)
-        : exception,
+      exception instanceof Error ? (exception.stack ?? exception.message) : exception,
     );
     const status = HttpStatus.INTERNAL_SERVER_ERROR;
     return {

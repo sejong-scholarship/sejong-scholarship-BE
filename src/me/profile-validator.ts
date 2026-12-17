@@ -15,10 +15,7 @@ const SENSITIVE_KEYS = new Set([
 // 서버 저장분은 client_only를 뺀 것이므로, 스키마에서 client_only 속성을 제거한 사본으로 검증한다.
 function loadSchema(): Record<string, unknown> {
   const raw = JSON.parse(
-    readFileSync(
-      join(process.cwd(), 'schemas', 'profile.v1.schema.json'),
-      'utf8',
-    ),
+    readFileSync(join(process.cwd(), 'schemas', 'profile.v1.schema.json'), 'utf8'),
   ) as { properties: Record<string, unknown> } & Record<string, unknown>;
   const { client_only: _clientOnly, ...properties } = raw.properties;
   return { ...raw, properties };

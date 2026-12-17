@@ -105,27 +105,15 @@ describe('Auth (e2e)', () => {
 
     it('링크로 인증하면 204, 이후 로그인 가능', async () => {
       await signup().expect(202);
-      await ctx
-        .api()
-        .post('/auth/verify-email')
-        .send({ token: ctx.mails[0].token })
-        .expect(204);
-      await ctx
-        .api()
-        .post('/auth/login')
-        .send({ email: EMAIL, password: PASSWORD })
-        .expect(200);
+      await ctx.api().post('/auth/verify-email').send({ token: ctx.mails[0].token }).expect(204);
+      await ctx.api().post('/auth/login').send({ email: EMAIL, password: PASSWORD }).expect(200);
     });
 
     it('한 번 쓴 링크는 다시 못 쓴다 (400 TOKEN_INVALID)', async () => {
       await signup().expect(202);
       const { token } = ctx.mails[0];
       await ctx.api().post('/auth/verify-email').send({ token }).expect(204);
-      const res = await ctx
-        .api()
-        .post('/auth/verify-email')
-        .send({ token })
-        .expect(400);
+      const res = await ctx.api().post('/auth/verify-email').send({ token }).expect(400);
       expect(res.body.code).toBe('TOKEN_INVALID');
     });
 
@@ -147,22 +135,14 @@ describe('Auth (e2e)', () => {
     });
 
     it('모르는 토큰도 같은 400 TOKEN_INVALID', async () => {
-      const res = await ctx
-        .api()
-        .post('/auth/verify-email')
-        .send({ token: 'nope' })
-        .expect(400);
+      const res = await ctx.api().post('/auth/verify-email').send({ token: 'nope' }).expect(400);
       expect(res.body.code).toBe('TOKEN_INVALID');
     });
 
     it('재발송 AUTH-3: 항상 202, 미인증 계정에만 메일', async () => {
       await signup().expect(202);
       ctx.limiter.reset();
-      await ctx
-        .api()
-        .post('/auth/resend-verification')
-        .send({ email: EMAIL })
-        .expect(202);
+      await ctx.api().post('/auth/resend-verification').send({ email: EMAIL }).expect(202);
       expect(ctx.mails).toHaveLength(2);
       ctx.limiter.reset();
       await ctx
@@ -184,8 +164,8 @@ describe('Auth (e2e)', () => {
         .send({ email: EMAIL, password: PASSWORD })
         .expect(200);
       expect(res.body.expiresIn).toBe(900);
-      const cookie = (res.headers['set-cookie'] as unknown as string[]).find(
-        (c) => c.startsWith('sjs_refresh='),
+      const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) =>
+        c.startsWith('sjs_refresh='),
       );
       expect(cookie).toMatch(/HttpOnly/);
       expect(cookie).toMatch(/Path=\/auth/);
@@ -231,16 +211,11 @@ describe('Auth (e2e)', () => {
       await signup().expect(202);
       const res = await signup().expect(429);
       expect(res.body.code).toBe('RATE_LIMITED');
-      await ctx
-        .api()
-        .post('/auth/resend-verification')
-        .send({ email: EMAIL })
-        .expect(429);
+      await ctx.api().post('/auth/resend-verification').send({ email: EMAIL }).expect(429);
     });
 
     it('IP당 10분 10회 → 429', async () => {
-      for (let i = 0; i < 10; i++)
-        await signup(`user${i}@sju.ac.kr`).expect(202);
+      for (let i = 0; i < 10; i++) await signup(`user${i}@sju.ac.kr`).expect(202);
       await signup('user10@sju.ac.kr').expect(429);
     });
   });
@@ -253,11 +228,7 @@ describe('Auth (e2e)', () => {
 
     it('회전: 새 access와 새 refresh, 옛 refresh는 폐기', async () => {
       const { cookie } = await registerAndLogin(ctx, EMAIL);
-      const res = await ctx
-        .api()
-        .post('/auth/refresh')
-        .set('Cookie', cookie)
-        .expect(200);
+      const res = await ctx.api().post('/auth/refresh').set('Cookie', cookie).expect(200);
       expect(res.body.accessToken).toEqual(expect.any(String));
       const next = refreshCookieOf(res.headers['set-cookie']);
       expect(next).not.toBe(cookie);
@@ -266,18 +237,10 @@ describe('Auth (e2e)', () => {
 
     it('이미 교체된 refresh를 다시 쓰면 401, 같은 family 전부 폐기', async () => {
       const { cookie } = await registerAndLogin(ctx, EMAIL);
-      const rotated = await ctx
-        .api()
-        .post('/auth/refresh')
-        .set('Cookie', cookie)
-        .expect(200);
+      const rotated = await ctx.api().post('/auth/refresh').set('Cookie', cookie).expect(200);
       const next = refreshCookieOf(rotated.headers['set-cookie']);
       // 재사용
-      const reuse = await ctx
-        .api()
-        .post('/auth/refresh')
-        .set('Cookie', cookie)
-        .expect(401);
+      const reuse = await ctx.api().post('/auth/refresh').set('Cookie', cookie).expect(401);
       expect(reuse.body.code).toBe('REFRESH_INVALID');
       // 정상이던 새 토큰도 폐기됨
       await ctx.api().post('/auth/refresh').set('Cookie', next).expect(401);
@@ -297,11 +260,7 @@ describe('Auth (e2e)', () => {
       const otherCookie = refreshCookieOf(other.headers['set-cookie']);
       await ctx.api().post('/auth/refresh').set('Cookie', a.cookie).expect(200);
       await ctx.api().post('/auth/refresh').set('Cookie', a.cookie).expect(401);
-      await ctx
-        .api()
-        .post('/auth/refresh')
-        .set('Cookie', otherCookie)
-        .expect(200);
+      await ctx.api().post('/auth/refresh').set('Cookie', otherCookie).expect(200);
     });
 
     it('만료된 refresh는 401', async () => {
@@ -314,14 +273,8 @@ describe('Auth (e2e)', () => {
 
     it('로그아웃: 204, 쿠키 삭제, 이후 그 refresh는 못 씀', async () => {
       const { cookie } = await registerAndLogin(ctx, EMAIL);
-      const res = await ctx
-        .api()
-        .post('/auth/logout')
-        .set('Cookie', cookie)
-        .expect(204);
-      expect((res.headers['set-cookie'] as unknown as string[])[0]).toMatch(
-        /sjs_refresh=;/,
-      );
+      const res = await ctx.api().post('/auth/logout').set('Cookie', cookie).expect(204);
+      expect((res.headers['set-cookie'] as unknown as string[])[0]).toMatch(/sjs_refresh=;/);
       await ctx.api().post('/auth/refresh').set('Cookie', cookie).expect(401);
     });
 
@@ -344,9 +297,7 @@ describe('Auth (e2e)', () => {
         .options('/auth/login')
         .set('Origin', 'http://localhost:5173')
         .set('Access-Control-Request-Method', 'POST');
-      expect(ok.headers['access-control-allow-origin']).toBe(
-        'http://localhost:5173',
-      );
+      expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:5173');
       expect(ok.headers['access-control-allow-credentials']).toBe('true');
       const bad = await ctx
         .api()

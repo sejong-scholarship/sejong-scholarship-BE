@@ -7,11 +7,7 @@ function options(secure: boolean): CookieOptions {
   return { httpOnly: true, sameSite: 'lax', path: '/auth', secure };
 }
 
-export function setRefreshCookie(
-  res: Response,
-  token: string,
-  secure: boolean,
-): void {
+export function setRefreshCookie(res: Response, token: string, secure: boolean): void {
   res.cookie(REFRESH_COOKIE, token, {
     ...options(secure),
     maxAge: REFRESH_TOKEN_TTL_MS,

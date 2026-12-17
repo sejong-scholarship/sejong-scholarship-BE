@@ -68,8 +68,7 @@ export class MeController {
   @ApiOkResponse({ type: ProfileDataDto })
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
-    description:
-      'VALIDATION_FAILED · SENSITIVE_FIELD_REJECTED (client_only 포함)',
+    description: 'VALIDATION_FAILED · SENSITIVE_FIELD_REJECTED (client_only 포함)',
   })
   putProfile(
     @CurrentUser() user: AuthUser,
