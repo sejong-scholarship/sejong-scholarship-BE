@@ -35,6 +35,13 @@ Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는
 - 프로필 검증용 JSON Schema: `schemas/profile.v1.schema.json`은 pipeline 레포 `schema/profile.v1.schema.json`의 **사본**이다 (원본은 pipeline, 여기서 고치지 않는다). 서버는 `client_only`를 뺀 형태로 검증하고, `client_only`·소득분위·특수자격 키가 있으면 400 `SENSITIVE_FIELD_REJECTED`.
 - 관리자 공고 등록(`POST /admin/notices`)은 multipart로 PDF 최대 3개(각 20MB, `%PDF-` 확인)를 받아 텍스트만 추출해 저장한다. 원본 PDF는 저장하지 않는다.
 
+## 맞춤 판정 (자격요건 판정 엔진)
+
+- 판정 엔진은 `src/matching/`의 **순수 함수 모듈**이다 (Nest·Prisma 의존 없음). `judgeRecord(record, profile, { now, departments })`가 공고 레코드(스키마 v1)와 프로필로 조건별 `met|unmet|unknown|client_side` + 학생용 `reason` 한 줄 + 공고 결과(`eligible|check_needed|ineligible|needs_client`)를 낸다. 나이·마감은 주입한 `now` 기준이다. 규칙은 docs `eligibility-schema-v1.md` §5·§6.
+- API: `GET /me/judgments`(JDG-1, 게시 공고 전체), `GET /me/judgments/:scholarshipId`(JDG-2). 서버에 저장된 프로필로 판정하고 프로필이 없으면 404 `PROFILE_NOT_FOUND`. `src/judgments/`가 DB(id·record만 select)와 엔진을 잇는다.
+- `income`·`special_status`는 서버가 `client_side`로 남기고 기준값을 `criteria`로 같이 내린다 (`{basis, max}` · `{any_of}`). 브라우저가 소득분위·특수자격으로 마저 판정한다. 중복수혜 판정은 4주차.
+- 판정 테스트 입력은 pipeline 레포의 사본이다 (`test/fixtures/`, `data/departments.json`, `schemas/profile.v1.schema.json`). 출처·복사 시점은 `test/fixtures/README.md`. 원본과 같은지 확인: `npm run fixtures:check -- <pipeline 레포 경로>`.
+
 ## 개발 DB에 마이그레이션 적용
 
 개발 DB(`sejong_scholarship_dev`)에는 백업 후 `migrate deploy`만 쓴다 (`migrate dev`·`reset` 금지).
@@ -51,6 +58,7 @@ npm run db:deploy
 | 단위 테스트 | `npm test` |
 | e2e (테스트 DB) | `DATABASE_URL=postgresql://USER@localhost:5432/sejong_scholarship_test npm run test:e2e` |
 | 린트 · 타입 검사 | `npm run lint` · `npm run typecheck` |
+| 판정 입력 사본 검사 | `npm run fixtures:check -- <pipeline 레포 경로>` |
 | API 스펙 생성 | `npm run openapi:export` → `openapi.json` 커밋 |
 
 ## 브랜치
