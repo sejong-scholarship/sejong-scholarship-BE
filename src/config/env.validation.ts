@@ -3,6 +3,27 @@ export interface Env {
   PORT: number;
   /** 관리자 API 키 (ADR-007 임시). 없거나 비면 /admin/* 전체 404. */
   ADMIN_TOKEN?: string;
+  /** access JWT 서명 키. 32자 이상 필수. */
+  JWT_SECRET: string;
+  /** 가입 허용 메일 도메인 (소문자, 정확히 일치). */
+  ALLOWED_EMAIL_DOMAINS: string[];
+  /** 프론트 주소. CORS 허용 출처이자 인증 메일 링크의 기준. */
+  FR_ORIGIN: string;
+  /** true면 메일 대신 링크를 서버 로그에 출력 (SMTP 구현은 배포 때). */
+  MAIL_MOCK: boolean;
+  /** refresh 쿠키에 Secure 속성을 붙일지 (HTTPS 배포 때 true). */
+  COOKIE_SECURE: boolean;
+}
+
+export const DEFAULT_ALLOWED_EMAIL_DOMAINS = 'sju.ac.kr,sejong.ac.kr';
+export const DEFAULT_FR_ORIGIN = 'http://localhost:5173';
+const MIN_JWT_SECRET_LENGTH = 32;
+
+function parseBool(raw: unknown, name: string, fallback: boolean): boolean {
+  if (raw === undefined || raw === '') return fallback;
+  if (raw === true || raw === 'true') return true;
+  if (raw === false || raw === 'false') return false;
+  throw new Error(`${name}은 true 또는 false여야 합니다`);
 }
 
 // 앱 시작 시 환경변수를 검사한다. 값이 없거나 틀리면 바로 실패해 원인을 알 수 있게.
@@ -17,5 +38,47 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   }
   const adminToken =
     typeof raw.ADMIN_TOKEN === 'string' && raw.ADMIN_TOKEN !== '' ? raw.ADMIN_TOKEN : undefined;
-  return { DATABASE_URL: url, PORT: port, ADMIN_TOKEN: adminToken };
+
+  const jwtSecret = raw.JWT_SECRET;
+  if (typeof jwtSecret !== 'string' || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new Error(
+      `JWT_SECRET이 없거나 ${MIN_JWT_SECRET_LENGTH}자보다 짧습니다 (openssl rand -hex 32)`,
+    );
+  }
+
+  const domainsRaw =
+    typeof raw.ALLOWED_EMAIL_DOMAINS === 'string' && raw.ALLOWED_EMAIL_DOMAINS.trim() !== ''
+      ? raw.ALLOWED_EMAIL_DOMAINS
+      : DEFAULT_ALLOWED_EMAIL_DOMAINS;
+  const domains = domainsRaw
+    .split(',')
+    .map((d) => d.trim().toLowerCase())
+    .filter((d) => d !== '');
+  if (domains.length === 0 || domains.some((d) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))) {
+    throw new Error(`ALLOWED_EMAIL_DOMAINS 형식이 올바르지 않습니다: ${domainsRaw}`);
+  }
+
+  const frRaw =
+    typeof raw.FR_ORIGIN === 'string' && raw.FR_ORIGIN.trim() !== ''
+      ? raw.FR_ORIGIN.trim()
+      : DEFAULT_FR_ORIGIN;
+  let frOrigin: string;
+  try {
+    const u = new URL(frRaw);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('protocol');
+    frOrigin = u.origin; // 끝의 슬래시·경로 제거
+  } catch {
+    throw new Error(`FR_ORIGIN이 올바른 http(s) 주소가 아닙니다: ${frRaw}`);
+  }
+
+  return {
+    DATABASE_URL: url,
+    PORT: port,
+    ADMIN_TOKEN: adminToken,
+    JWT_SECRET: jwtSecret,
+    ALLOWED_EMAIL_DOMAINS: domains,
+    FR_ORIGIN: frOrigin,
+    MAIL_MOCK: parseBool(raw.MAIL_MOCK, 'MAIL_MOCK', true),
+    COOKIE_SECURE: parseBool(raw.COOKIE_SECURE, 'COOKIE_SECURE', false),
+  };
 }

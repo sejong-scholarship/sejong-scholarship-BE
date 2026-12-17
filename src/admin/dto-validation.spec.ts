@@ -54,6 +54,7 @@ describe('UpdateCollectionScheduleDto — times', () => {
 describe('CreateCollectionRunDto', () => {
   it('최소 본문 허용', async () => {
     expect(await errorsOf(CreateCollectionRunDto, { source: 'sejong_board' })).toEqual([]);
+    expect(await errorsOf(CreateCollectionRunDto, { source: 'kosaf_api' })).toEqual([]);
   });
 
   it('모든 옵션 허용', async () => {
