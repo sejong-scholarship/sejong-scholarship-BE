@@ -1,0 +1,11 @@
+// Prisma 6 기본 방식 (prisma-client-js, .env 자동 로드). Prisma 7 방식(prisma.config.ts, 새 generator)은 쓰지 않는다.
+// 모델은 2주차에 ERD(sejong-scholarship-docs/tech/erd)와 ADR-004 결정 후 추가한다.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
