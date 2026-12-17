@@ -18,6 +18,8 @@ export function configureApp(app: INestApplication): void {
       callback: (e: Error | null, ok?: string | false) => void,
     ) => callback(null, requestOrigin === origin ? origin : false),
     credentials: true,
+    // 브라우저가 .ics 다운로드 응답에서 읽을 수 있게 (CAL-1)
+    exposedHeaders: ['Content-Disposition', 'X-Skipped-Count'],
   });
   // 프록시 뒤에서만 X-Forwarded-For를 믿는다 (IP 기준 요청 제한). 개수로만 지정, true는 쓰지 않는다.
   const hops = app.get(ConfigService<Env, true>).get('TRUST_PROXY_HOPS', { infer: true });

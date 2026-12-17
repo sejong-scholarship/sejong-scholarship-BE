@@ -9,6 +9,7 @@
 - **Prisma는 6.x 고정.** 7·8로 올리지 않는다 (7에서 오류). Prisma 7 방식(`prisma.config.ts`, `prisma-client` generator, driver adapter)을 쓰지 않는다. `prisma init`이 만들어도 지운다.
 - 포트 4000. 로컬 DB: 개발 `sejong_scholarship_dev`, 테스트 `sejong_scholarship_test`. 에이전트가 따로 띄울 때는 다른 포트.
 - 테스트·e2e는 테스트 DB로: `DATABASE_URL=postgresql://<user>@localhost:5432/sejong_scholarship_test npm run test:e2e`.
+- 다른 작업이 공유 테스트 DB를 같이 쓰면 e2e는 내 임시 DB로: `createdb sejong_scholarship_<작업명>_test` → `DATABASE_URL=postgresql://<user>@localhost:5432/sejong_scholarship_<작업명>_test npx prisma migrate deploy` → 같은 `DATABASE_URL`로 `npm run test:e2e` → 끝나면 그 DB만 `dropdb`. `createTestApp`이 DB 이름에 `_test`가 있는지 검사하므로 이름이 `_test`로 끝나야 한다. 개발 DB 금지.
 - 마이그레이션 생성: `prisma migrate dev --create-only`를 **임시 DB**(`createdb sejong_scholarship_<작업명>_test`)에 대고 만들고, 확인 후 그 DB를 지운다. 개발 DB에는 `prisma migrate deploy`만, 전에 `pg_dump -Fc -d sejong_scholarship_dev -f backup.dump`.
 - 손으로 넣은 마이그레이션 SQL(부분 고유 인덱스 `collection_runs_source_active_key`, `collection_schedules` 시드, 복합 FK)은 Prisma 스키마에 없다. `notices_current_record_same_notice_fkey`(복합 FK, `auth_hardening`)도 마찬가지다. 새 마이그레이션 SQL에 이것을 지우는 줄이 생기면 빼고, pipeline `tests/sql/` 사본도 같이 갱신한다 (ADR-004).
 - 개발 DB 적용은 사용자가 한다: `pg_dump -Fc -d sejong_scholarship_dev -f backup.dump` → `npm run db:deploy`. 에이전트는 테스트 DB에만 `migrate deploy`.
@@ -23,6 +24,7 @@
 - 매칭·중복수혜 판정 로직은 순수 함수로 두고 pipeline 레포 `fixtures/judgment/*.json`을 테스트 입력으로 쓴다.
 - 판정 엔진은 `src/matching/`(순수 함수, Nest·Prisma import 금지). API 연결은 `src/judgments/`(JDG-1·2). 판정 사본(`test/fixtures/`, `data/departments.json`, `schemas/profile.v1.schema.json`)은 pipeline 원본이 바뀌면 다시 복사하고 `npm run fixtures:check -- <pipeline 경로>`로 확인한다 (직접 고치지 않는다). 판정 케이스 20개는 `duplicate`·`expected_amount_krw`·`by_track[].duplicate`까지 검증한다 (`judgment-cases.spec.ts`).
 - 중복수혜 판정은 `src/matching/duplicate.ts` 순수 함수(표 기반 테스트 `duplicate.spec.ts`, 모르면 unknown). `Judgment.conditions[].criteria`는 JDG-2의 모든 조건에 내리는 레코드 조건 기준값이다 (JDG-1은 client_side만, override로 기준이 갈려 unknown이면 없음). `duplicatePending`·`resultReason`은 제거됐다. 엔진·계약을 바꾸면 docs도 같이 갱신한다. JDG-1 목록은 경량 응답(`summarizeJudgment`), 상세(JDG-2)만 reason·evidence 전부. any_of는 FR이 멤버 행으로 재합성한다.
+- 마감 캘린더(`src/calendar`, CAL-1 `POST /me/calendar.ics`, PRD-007): `ics.ts`는 RFC 5545 순수 함수(외부 라이브러리 없음, `ical.js`는 테스트의 파싱 검증 devDependency만). 날짜만 → 종일(DTEND 다음날), 시각 → UTC `Z`(오프셋 없으면 KST), `end` 없는 단계 생략, VALARM은 `is_deadline` 단계만(3일 전·당일 09:00 KST 절대 시각, 시각 포함 마감이 09:00 이하면 당일 알림은 1시간 전), UID `{공고id}-{schedule 순번(1부터)}@sejong-scholarship`. 게시 공고만(select 최소), 나머지는 `X-Skipped-Count`. CORS `exposedHeaders`에 두 헤더 추가.
 - `@nestjs/observe`(외부 관측 서비스)는 쓰지 않는다. `nest` 생성기가 다시 넣으면 지운다.
 
 ## 명령

@@ -59,6 +59,10 @@ Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는
 - JDG-1 목록은 경량(조건 path·type·state·criteria, `selfChecksCount`·`unparsedCount`)이고 근거·사유 문장은 JDG-2에서만 준다. 응답은 gzip 압축(`compression`). 프로필 저장은 같은 정규학기 중복 행·미등록 학과 코드를 400 `VALIDATION_FAILED`로 거부한다.
 - 판정 테스트 입력은 pipeline 레포의 사본이다 (`test/fixtures/`, `data/departments.json`, `schemas/profile.v1.schema.json`). 출처·복사 시점은 `test/fixtures/README.md`. 원본과 같은지 확인: `npm run fixtures:check -- <pipeline 레포 경로>`.
 
+## 마감 캘린더 (CAL-1)
+
+`POST /me/calendar.ics` `{scholarshipIds: uuid[] (1~200)}` — Bearer + 재학생 인증. 게시된 공고만 `.ics`(`text/calendar; charset=utf-8`, `attachment; filename="sejong-scholarships.ics"`)로 내리고, 게시되지 않았거나 없는 id는 건너뛴다 (`X-Skipped-Count`). 일정 단계(`end` 있는 것)마다 VEVENT 하나, `is_deadline` 단계에만 알림 2개(3일 전·당일 09:00 KST). 생성기는 외부 라이브러리 없는 순수 함수 `src/calendar/ics.ts`. 계약: docs `tech/api/calendar.md`.
+
 ## 개발 DB에 마이그레이션 적용
 
 개발 DB(`sejong_scholarship_dev`)에는 백업 후 `migrate deploy`만 쓴다 (`migrate dev`·`reset` 금지).
@@ -74,6 +78,7 @@ npm run db:deploy
 |---|---|
 | 단위 테스트 | `npm test` |
 | e2e (테스트 DB) | `DATABASE_URL=postgresql://USER@localhost:5432/sejong_scholarship_test npm run test:e2e` |
+| e2e (임시 DB, 다른 작업과 공유 DB를 쓰지 않을 때) | `createdb sejong_scholarship_<작업명>_test` → `DATABASE_URL=… npx prisma migrate deploy` → `DATABASE_URL=… npm run test:e2e` → `dropdb sejong_scholarship_<작업명>_test` (`createTestApp`이 DB 이름의 `_test`를 검사한다) |
 | 린트 · 타입 검사 | `npm run lint` · `npm run typecheck` |
 | 판정 입력 사본 검사 | `npm run fixtures:check -- <pipeline 레포 경로>` |
 | API 스펙 생성 | `npm run openapi:export` → `openapi.json` 커밋 |
