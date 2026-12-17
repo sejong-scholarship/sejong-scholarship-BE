@@ -354,8 +354,8 @@ describe('any_of · 공고 결과', () => {
       tracks: [{ name: '가' }, { name: '나' }],
     });
     expect(j.byTrack).toEqual([
-      { track: 0, name: '가', result: 'eligible' },
-      { track: 1, name: '나', result: 'eligible' },
+      { track: 0, name: '가', result: 'eligible', duplicatePending: false },
+      { track: 1, name: '나', result: 'eligible', duplicatePending: false },
     ]);
     expect(judge([], profile(), { track_selection: 'single', tracks: [{}] }).byTrack).toBeUndefined();
   });
