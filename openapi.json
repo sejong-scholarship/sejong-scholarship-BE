@@ -1227,6 +1227,16 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
@@ -1309,6 +1319,16 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
@@ -1356,6 +1376,16 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
@@ -1399,6 +1429,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollectionRunDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -1453,8 +1493,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 없는 source)",
+            "description": "Authorization 헤더 없음 (또는 없는 source)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1520,8 +1570,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 없는 source)",
+            "description": "Authorization 헤더 없음 (또는 없는 source)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1569,6 +1629,16 @@
           },
           "400": {
             "description": "VALIDATION_FAILED · FILE_REJECTED (PDF가 아님·크기·개수 초과)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1682,6 +1752,16 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
@@ -1725,6 +1805,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NoticeDetailDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -1788,6 +1878,16 @@
           },
           "400": {
             "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
             "content": {
               "application/json": {
                 "schema": {

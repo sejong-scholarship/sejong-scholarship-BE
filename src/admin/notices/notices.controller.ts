@@ -22,6 +22,7 @@ import {
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../../common/error-response.dto.js';
 import { ADMIN_SECURITY } from '../admin-security.js';
@@ -40,6 +41,10 @@ import { PdfUploadInterceptor, type UploadedPdfRequest } from './pdf-upload.inte
 
 @ApiTags('admin')
 @ApiBearerAuth(ADMIN_SECURITY)
+@ApiUnauthorizedResponse({
+  type: ErrorResponseDto,
+  description: 'UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)',
+})
 @ApiNotFoundResponse({
   type: ErrorResponseDto,
   description: 'Authorization 헤더 없음 (또는 리소스 없음)',
