@@ -1,13 +1,14 @@
-import { type TestContext, createTestApp } from './helpers.js';
+import { type TestContext, adminLogin, createTestApp } from './helpers.js';
 import { makePdf } from './pdf-fixture.js';
 
-const TOKEN = process.env.ADMIN_TOKEN as string;
+let AUTH = '';
 
 describe('Admin notices (e2e)', () => {
   let ctx: TestContext;
 
   beforeAll(async () => {
     ctx = await createTestApp();
+    AUTH = await adminLogin(ctx.api);
   });
   const clean = async () => {
     await ctx.prisma.notice.updateMany({ data: { currentRecordId: null } });
@@ -20,7 +21,7 @@ describe('Admin notices (e2e)', () => {
     await ctx.app.close();
   });
 
-  const create = () => ctx.api().post('/admin/notices').set('x-admin-token', TOKEN);
+  const create = () => ctx.api().post('/admin/notices').set('Authorization', AUTH);
 
   describe('인증', () => {
     it.each([
@@ -169,7 +170,7 @@ describe('Admin notices (e2e)', () => {
       await seed('Alpha 장학', 'collected');
       await seed('beta 장학', 'hidden');
       await seed('Gamma', 'collected', 'sejong_board');
-      const get = (q: string) => ctx.api().get(`/admin/notices?${q}`).set('x-admin-token', TOKEN);
+      const get = (q: string) => ctx.api().get(`/admin/notices?${q}`).set('Authorization', AUTH);
       expect((await get('').then((r) => r.body)).total).toBe(3);
       expect(
         (await get('status=hidden').then((r) => r.body)).items.map(
@@ -200,22 +201,22 @@ describe('Admin notices (e2e)', () => {
       const res = await ctx
         .api()
         .get(`/admin/notices/${n.id}`)
-        .set('x-admin-token', TOKEN)
+        .set('Authorization', AUTH)
         .expect(200);
       expect(res.body.bodyText).toBe('b');
       expect(res.body.records.map((r: { version: number }) => r.version)).toEqual([2, 1]);
       await ctx
         .api()
         .get('/admin/notices/00000000-0000-0000-0000-000000000000')
-        .set('x-admin-token', TOKEN)
+        .set('Authorization', AUTH)
         .expect(404);
-      await ctx.api().get('/admin/notices/abc').set('x-admin-token', TOKEN).expect(404);
+      await ctx.api().get('/admin/notices/abc').set('Authorization', AUTH).expect(404);
     });
   });
 
   describe('ADN-4 상태 변경', () => {
     const patch = (id: string, body: object) =>
-      ctx.api().patch(`/admin/notices/${id}/status`).set('x-admin-token', TOKEN).send(body);
+      ctx.api().patch(`/admin/notices/${id}/status`).set('Authorization', AUTH).send(body);
     const seed = () =>
       ctx.prisma.notice.create({
         data: {

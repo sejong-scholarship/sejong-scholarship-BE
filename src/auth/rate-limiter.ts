@@ -27,6 +27,9 @@ export const PORTAL_STUDENT_FAILURE_RULE: RateRule = {
 };
 export const PORTAL_GLOBAL_RULE: RateRule = { limit: 20, windowMs: 60_000 };
 export const PORTAL_LOCK_RULE: RateRule = { limit: 1, windowMs: 86_400_000 };
+// 관리자 로그인 실패: IP당 10분 5회, 전체 10분 50회 (실패만 기록)
+export const ADMIN_LOGIN_IP_RULE: RateRule = { limit: 5, windowMs: 600_000 };
+export const ADMIN_LOGIN_GLOBAL_RULE: RateRule = { limit: 50, windowMs: 600_000 };
 export const DELETE_ME_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 
 // 프로세스 메모리 슬라이딩 윈도우. 서버가 여러 대가 되면 공유 저장소(Redis 등)로 바꿔야 한다.

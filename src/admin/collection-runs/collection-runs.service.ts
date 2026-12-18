@@ -23,7 +23,7 @@ export class CollectionRunsService {
 
   // ADM-2. 같은 source의 queued·running은 DB 부분 고유 인덱스
   // (collection_runs_source_active_key)가 최대 1개로 막는다 → 동시 요청도 하나만 성공.
-  async create(dto: CreateCollectionRunDto): Promise<CollectionRunDto> {
+  async create(dto: CreateCollectionRunDto, adminUsername: string): Promise<CollectionRunDto> {
     for (let attempt = 1; ; attempt++) {
       const active = await this.findActive(dto.source);
       if (active) throw this.runInProgress(active);
@@ -32,7 +32,7 @@ export class CollectionRunsService {
           data: {
             source: dto.source,
             trigger: 'manual',
-            requestedBy: dto.requestedBy ?? null,
+            requestedBy: adminUsername, // 로그인한 관리자 (본문 requestedBy는 무시)
             options: toOptionsJson(dto.options) as Prisma.InputJsonObject,
           },
         });

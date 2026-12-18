@@ -1,5 +1,6 @@
 import {
   type TestContext,
+  adminLogin,
   cleanUsers,
   createTestApp,
   registerAndLogin,
@@ -73,13 +74,13 @@ describe('개인 응답 Cache-Control (e2e)', () => {
     noStore(await ctx.api().post('/auth/login').send({}).expect(400));
   });
 
-  it('/admin 응답과 에러 (키 없음 404, 키 있음 200)', async () => {
+  it('/admin 응답과 에러 (헤더 없음 404, 토큰 있음 200)', async () => {
     noStore(await ctx.api().get('/admin/notices').expect(404));
     noStore(
       await ctx
         .api()
         .get('/admin/notices')
-        .set('X-Admin-Token', 'e2e-admin-token'),
+        .set('Authorization', await adminLogin(ctx.api)),
     );
   });
 

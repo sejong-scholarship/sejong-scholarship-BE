@@ -11,6 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiConsumes,
@@ -20,12 +21,11 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
-  ApiSecurity,
   ApiTags,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../../common/error-response.dto.js';
 import { ADMIN_SECURITY } from '../admin-security.js';
-import { AdminTokenGuard } from '../admin-token.guard.js';
+import { AdminAuthGuard } from '../auth/admin-auth.guard.js';
 import {
   CreateNoticeDto,
   CreateNoticeFormDto,
@@ -39,12 +39,12 @@ import { NoticesService } from './notices.service.js';
 import { PdfUploadInterceptor, type UploadedPdfRequest } from './pdf-upload.interceptor.js';
 
 @ApiTags('admin')
-@ApiSecurity(ADMIN_SECURITY)
+@ApiBearerAuth(ADMIN_SECURITY)
 @ApiNotFoundResponse({
   type: ErrorResponseDto,
-  description: '관리자 키가 없거나 틀림 (또는 리소스 없음)',
+  description: 'Authorization 헤더 없음 (또는 리소스 없음)',
 })
-@UseGuards(AdminTokenGuard)
+@UseGuards(AdminAuthGuard)
 @Controller('admin/notices')
 export class NoticesController {
   constructor(private readonly notices: NoticesService) {}

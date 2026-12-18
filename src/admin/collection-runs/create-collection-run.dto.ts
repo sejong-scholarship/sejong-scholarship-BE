@@ -11,7 +11,8 @@ export class CreateCollectionRunDto {
 
   @ApiPropertyOptional({
     maxLength: 30,
-    description: '요청한 관리자 이름 (자유 입력)',
+    description: '더 이상 쓰지 않음 (무시됨). 요청자는 로그인한 관리자 아이디로 기록된다',
+    deprecated: true,
   })
   @IsOptional()
   @IsString()

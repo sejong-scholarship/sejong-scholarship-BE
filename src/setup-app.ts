@@ -5,7 +5,6 @@ import cookieParser from 'cookie-parser';
 import type { Env } from './config/env.validation.js';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ADMIN_SECURITY } from './admin/admin-security.js';
-import { ADMIN_TOKEN_HEADER } from './admin/admin-token.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import {
   DocumentBuilder,
@@ -70,15 +69,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     .setTitle('세종 장학 매칭 API')
     .setDescription('설계 문서: sejong-scholarship-docs/tech/api')
     .setVersion('0.1.0')
-    .addApiKey(
-      {
-        type: 'apiKey',
-        in: 'header',
-        name: ADMIN_TOKEN_HEADER,
-        description: '관리자 키 (ADR-007 임시)',
-      },
-      ADMIN_SECURITY,
-    )
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: '관리자 JWT (POST /admin/auth/login)' }, ADMIN_SECURITY)
     .addBearerAuth()
     .build();
   return SwaggerModule.createDocument(app, config);

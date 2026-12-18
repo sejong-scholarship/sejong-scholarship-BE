@@ -180,3 +180,17 @@ export async function cleanUsers(ctx: TestContext): Promise<void> {
   ctx.guard.reset();
   ctx.portal.reset();
 }
+
+export const ADMIN_USERNAME = 'e2e-admin';
+export const ADMIN_PASSWORD = 'e2e-admin-password-1234';
+
+// 관리자 로그인 → Authorization 헤더 값
+export async function adminLogin(
+  api: () => ReturnType<typeof request>,
+): Promise<string> {
+  const res = await api()
+    .post('/admin/auth/login')
+    .send({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD })
+    .expect(200);
+  return `Bearer ${res.body.accessToken as string}`;
+}
