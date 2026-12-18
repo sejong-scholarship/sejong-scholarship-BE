@@ -5,9 +5,9 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { configureApp } from '../src/setup-app.js';
+import { ADMIN_USERNAME, adminLogin } from './helpers.js';
 
-// ADMIN_TOKEN은 vitest.config.e2e.ts의 test.env에서 넣는다.
-const TOKEN = process.env.ADMIN_TOKEN as string;
+// 관리자 계정 env는 vitest.config.e2e.ts의 test.env에서 넣는다.
 const SEED_SCHEDULE = {
   enabled: false,
   times: ['07:00', '19:00'],
@@ -19,11 +19,12 @@ describe('Admin collection (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
 
+  let AUTH = '';
   const api = () => request(app.getHttpServer());
-  const get = (url: string) => api().get(url).set('x-admin-token', TOKEN);
+  const get = (url: string) => api().get(url).set('Authorization', AUTH);
   const post = (url: string, body?: object) =>
-    api().post(url).set('x-admin-token', TOKEN).send(body);
-  const put = (url: string, body: object) => api().put(url).set('x-admin-token', TOKEN).send(body);
+    api().post(url).set('Authorization', AUTH).send(body);
+  const put = (url: string, body: object) => api().put(url).set('Authorization', AUTH).send(body);
 
   beforeAll(async () => {
     // 이 테스트는 수집 테이블을 비운다 — 테스트 DB에서만 돈다.
@@ -35,6 +36,7 @@ describe('Admin collection (e2e)', () => {
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
+    AUTH = await adminLogin(api);
   });
 
   beforeEach(async () => {
@@ -52,17 +54,17 @@ describe('Admin collection (e2e)', () => {
   });
 
   describe('인증', () => {
-    it('토큰 맞으면 GET /admin/session 204', async () => {
-      await get('/admin/session').expect(204);
+    it('토큰 맞으면 GET /admin/auth/me 200', async () => {
+      await get('/admin/auth/me').expect(200, { username: ADMIN_USERNAME });
     });
 
     it.each([
-      ['GET', '/admin/session'],
+      ['GET', '/admin/auth/me'],
       ['GET', '/admin/collection-runs'],
       ['POST', '/admin/collection-runs'],
       ['GET', '/admin/collection-schedules'],
       ['PUT', '/admin/collection-schedules/sejong_board'],
-    ])('토큰 없으면 %s %s 404 (없는 경로와 같은 모양)', async (method, url) => {
+    ])('Authorization 헤더 없으면 %s %s 404 (없는 경로와 같은 모양)', async (method, url) => {
       const res = await api()[method.toLowerCase() as 'get'](url).expect(404);
       expect(res.body).toEqual({
         statusCode: 404,
@@ -71,9 +73,9 @@ describe('Admin collection (e2e)', () => {
       });
     });
 
-    it('토큰 틀리면 404', async () => {
-      await api().get('/admin/session').set('x-admin-token', `${TOKEN}x`).expect(404);
-      await api().get('/admin/session').set('x-admin-token', 'wrong').expect(404);
+    it('토큰이 틀리면 401', async () => {
+      await api().get('/admin/collection-runs').set('Authorization', `${AUTH}x`).expect(401);
+      await api().get('/admin/collection-runs').set('Authorization', 'Bearer wrong').expect(401);
     });
 
     it('토큰 없이 잘못된 본문을 보내도 400이 아니라 404', async () => {
@@ -94,7 +96,7 @@ describe('Admin collection (e2e)', () => {
     it('201, manual·queued로 생성', async () => {
       const res = await post('/admin/collection-runs', {
         source: 'sejong_board',
-        requestedBy: '이규형',
+        requestedBy: '무시됨',
         options: {
           maxPages: 3,
           since: '2026-12-01',
@@ -106,7 +108,7 @@ describe('Admin collection (e2e)', () => {
         source: 'sejong_board',
         trigger: 'manual',
         status: 'queued',
-        requestedBy: '이규형',
+        requestedBy: ADMIN_USERNAME,
         options: {
           maxPages: 3,
           since: '2026-12-01',
@@ -132,7 +134,7 @@ describe('Admin collection (e2e)', () => {
         source: 'sejong_board',
       }).expect(201);
       expect(res.body.options).toEqual({});
-      expect(res.body.requestedBy).toBeNull();
+      expect(res.body.requestedBy).toBe(ADMIN_USERNAME);
     });
 
     it('같은 source에 queued가 있으면 409 RUN_IN_PROGRESS + 기존 실행', async () => {

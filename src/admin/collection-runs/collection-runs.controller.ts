@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -17,24 +18,29 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
-  ApiSecurity,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../../common/error-response.dto.js';
 import { ADMIN_SECURITY } from '../admin-security.js';
-import { AdminTokenGuard } from '../admin-token.guard.js';
+import { AdminAuthGuard, type AdminPrincipal } from '../auth/admin-auth.guard.js';
+import { CurrentAdmin } from '../auth/current-admin.js';
 import { CollectionRunDto, RunInProgressErrorDto } from './collection-run.dto.js';
 import { CollectionRunsService } from './collection-runs.service.js';
 import { CreateCollectionRunDto } from './create-collection-run.dto.js';
 import { ListCollectionRunsQueryDto } from './list-collection-runs.query.js';
 
 @ApiTags('admin')
-@ApiSecurity(ADMIN_SECURITY)
+@ApiBearerAuth(ADMIN_SECURITY)
+@ApiUnauthorizedResponse({
+  type: ErrorResponseDto,
+  description: 'UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)',
+})
 @ApiNotFoundResponse({
   type: ErrorResponseDto,
-  description: '관리자 키가 없거나 틀림 (또는 리소스 없음)',
+  description: 'Authorization 헤더 없음 (또는 리소스 없음)',
 })
-@UseGuards(AdminTokenGuard)
+@UseGuards(AdminAuthGuard)
 @Controller('admin/collection-runs')
 export class CollectionRunsController {
   constructor(private readonly runs: CollectionRunsService) {}
@@ -50,8 +56,11 @@ export class CollectionRunsController {
     type: RunInProgressErrorDto,
     description: 'RUN_IN_PROGRESS — 같은 출처가 대기·실행 중',
   })
-  create(@Body() dto: CreateCollectionRunDto): Promise<CollectionRunDto> {
-    return this.runs.create(dto);
+  create(
+    @Body() dto: CreateCollectionRunDto,
+    @CurrentAdmin() admin: AdminPrincipal,
+  ): Promise<CollectionRunDto> {
+    return this.runs.create(dto, admin.username);
   }
 
   @Get()

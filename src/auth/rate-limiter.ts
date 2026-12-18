@@ -27,6 +27,9 @@ export const PORTAL_STUDENT_FAILURE_RULE: RateRule = {
 };
 export const PORTAL_GLOBAL_RULE: RateRule = { limit: 20, windowMs: 60_000 };
 export const PORTAL_LOCK_RULE: RateRule = { limit: 1, windowMs: 86_400_000 };
+// 관리자 로그인 실패: IP당 10분 5회, 전체 10분 50회 (실패만 기록)
+export const ADMIN_LOGIN_IP_RULE: RateRule = { limit: 5, windowMs: 600_000 };
+export const ADMIN_LOGIN_GLOBAL_RULE: RateRule = { limit: 50, windowMs: 600_000 };
 export const DELETE_ME_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 
 // 프로세스 메모리 슬라이딩 윈도우. 서버가 여러 대가 되면 공유 저장소(Redis 등)로 바꿔야 한다.
@@ -66,13 +69,23 @@ export class RateLimiter {
     return times.length >= rule.limit;
   }
 
-  /** 검사 없이 한 번 기록한다 (실패·잠금 사건 기록용) */
-  record(key: string, rule: RateRule): void {
+  /** 검사 없이 한 번 기록한다 (실패·잠금 사건 기록용). 기록한 시각을 돌려준다 (release용). */
+  record(key: string, rule: RateRule): number {
     const now = this.clock.now().getTime();
     const times = (this.hits.get(key) ?? []).filter(
       (t) => now - t < rule.windowMs,
     );
     this.store(key, [...times, now]);
+    return now;
+  }
+
+  /** record로 남긴 기록 하나를 되돌린다 (미리 잡아 둔 실패 자리를 성공 시 반납). */
+  release(key: string, at: number): void {
+    const times = this.hits.get(key);
+    if (!times) return;
+    const i = times.lastIndexOf(at);
+    if (i === -1) return;
+    this.store(key, [...times.slice(0, i), ...times.slice(i + 1)]);
   }
 
   reset(): void {

@@ -1073,16 +1073,105 @@
         ]
       }
     },
-    "/admin/session": {
-      "get": {
-        "operationId": "AdminSessionController_check",
+    "/admin/auth/login": {
+      "post": {
+        "operationId": "AdminAuthController_login",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminLoginDto"
+              }
+            }
+          }
+        },
         "responses": {
-          "204": {
-            "description": "키가 맞음"
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminLoginResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           },
           "404": {
-            "description": "키가 없거나 틀림",
+            "description": "관리자 설정(env)이 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED — IP당 10분 5회 실패, 전체 10분 50회 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "ADM-0 관리자 로그인 (아이디·비밀번호 → 관리자 JWT)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/auth/me": {
+      "get": {
+        "operationId": "AdminAuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음",
             "content": {
               "application/json": {
                 "schema": {
@@ -1094,10 +1183,10 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
-        "summary": "ADM-1 관리자 키 확인",
+        "summary": "ADM-0b 로그인한 관리자 확인",
         "tags": [
           "admin"
         ]
@@ -1138,8 +1227,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1161,7 +1260,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADM-2 수집 요청 (지금 수집)",
@@ -1220,8 +1319,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1233,7 +1342,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADM-3 실행 기록 (최신순)",
@@ -1267,8 +1376,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1280,7 +1399,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADM-4 실행 하나",
@@ -1314,8 +1433,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1337,7 +1466,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADM-5 취소 (queued → cancelled, running → cancelRequested)",
@@ -1364,8 +1493,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 없는 source)",
+            "description": "Authorization 헤더 없음 (또는 없는 source)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1377,7 +1516,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADM-6 자동 실행 설정 목록",
@@ -1431,8 +1570,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 없는 source)",
+            "description": "Authorization 헤더 없음 (또는 없는 source)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1444,7 +1593,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADM-7 자동 실행 설정 수정",
@@ -1488,8 +1637,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1501,7 +1660,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADN-1 공고 수동 등록 (본문 + PDF 최대 3개)",
@@ -1593,8 +1752,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1606,7 +1775,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADN-2 공고 목록 (최근 게시일순)",
@@ -1640,8 +1809,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1653,7 +1832,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADN-3 공고 상세 + 구조화 버전 목록",
@@ -1707,8 +1886,18 @@
               }
             }
           },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "관리자 키가 없거나 틀림 (또는 리소스 없음)",
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1730,7 +1919,7 @@
         },
         "security": [
           {
-            "admin-token": []
+            "admin-bearer": []
           }
         ],
         "summary": "ADN-4 게시·숨김 상태 변경",
@@ -1750,11 +1939,11 @@
   "servers": [],
   "components": {
     "securitySchemes": {
-      "admin-token": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "x-admin-token",
-        "description": "관리자 키 (ADR-007 임시)"
+      "admin-bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "관리자 JWT (POST /admin/auth/login)"
       },
       "bearer": {
         "scheme": "bearer",
@@ -2790,6 +2979,57 @@
           "scholarshipIds"
         ]
       },
+      "AdminLoginDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 256,
+            "format": "password"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "AdminLoginResponseDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "관리자 JWT (HS256, aud=admin, 8시간)"
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 28800,
+            "description": "초"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessToken",
+          "expiresIn",
+          "username"
+        ]
+      },
+      "AdminMeDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ]
+      },
       "CollectionOptionsDto": {
         "type": "object",
         "properties": {
@@ -2828,7 +3068,8 @@
           "requestedBy": {
             "type": "string",
             "maxLength": 30,
-            "description": "요청한 관리자 이름 (자유 입력)"
+            "description": "더 이상 쓰지 않음 (무시됨). 요청자는 로그인한 관리자 아이디로 기록된다",
+            "deprecated": true
           },
           "options": {
             "$ref": "#/components/schemas/CollectionOptionsDto"

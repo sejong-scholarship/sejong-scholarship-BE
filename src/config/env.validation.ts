@@ -1,8 +1,12 @@
 export interface Env {
   DATABASE_URL: string;
   PORT: number;
-  /** 관리자 API 키 (ADR-007 임시). 없거나 비면 /admin/* 전체 404. */
-  ADMIN_TOKEN?: string;
+  /** 관리자 아이디. ADMIN_USERNAME·ADMIN_PASSWORD_HASH·ADMIN_JWT_SECRET 중 하나라도 비면 /admin/* 전체 404. */
+  ADMIN_USERNAME?: string;
+  /** 관리자 비밀번호의 argon2id 인코딩 해시 (`npm run admin:hash`). */
+  ADMIN_PASSWORD_HASH?: string;
+  /** 관리자 JWT 서명 키. 학생 JWT_SECRET과 달라야 한다. 32자 이상. */
+  ADMIN_JWT_SECRET?: string;
   /** access JWT 서명 키. 32자 이상 필수. */
   JWT_SECRET: string;
   /** 학번 HMAC-SHA256 키 (PRD-008). 32자 이상 필수. 바꾸면 기존 학번 해시와 맞지 않는다. */
@@ -25,6 +29,10 @@ export const DEFAULT_FR_ORIGIN = 'http://localhost:5173';
 const MIN_JWT_SECRET_LENGTH = 32;
 const MIN_PEPPER_LENGTH = 32;
 
+function nonEmpty(raw: unknown): string | undefined {
+  return typeof raw === 'string' && raw !== '' ? raw : undefined;
+}
+
 function parseBool(raw: unknown, name: string, fallback: boolean): boolean {
   if (raw === undefined || raw === '') return fallback;
   if (raw === true || raw === 'true') return true;
@@ -42,8 +50,22 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(`PORT 값이 올바르지 않습니다: ${String(raw.PORT)}`);
   }
-  const adminToken =
-    typeof raw.ADMIN_TOKEN === 'string' && raw.ADMIN_TOKEN !== '' ? raw.ADMIN_TOKEN : undefined;
+  const adminUsername = nonEmpty(raw.ADMIN_USERNAME);
+  const adminPasswordHash = nonEmpty(raw.ADMIN_PASSWORD_HASH);
+  const adminJwtSecret = nonEmpty(raw.ADMIN_JWT_SECRET);
+  if (adminPasswordHash !== undefined && !adminPasswordHash.startsWith('$argon2id$')) {
+    throw new Error('ADMIN_PASSWORD_HASH는 argon2id 해시여야 합니다 (npm run admin:hash)');
+  }
+  if (adminJwtSecret !== undefined) {
+    if (adminJwtSecret.length < MIN_JWT_SECRET_LENGTH) {
+      throw new Error(
+        `ADMIN_JWT_SECRET이 ${MIN_JWT_SECRET_LENGTH}자보다 짧습니다 (openssl rand -hex 32)`,
+      );
+    }
+    if (adminJwtSecret === raw.JWT_SECRET) {
+      throw new Error('ADMIN_JWT_SECRET은 학생용 JWT_SECRET과 달라야 합니다');
+    }
+  }
 
   const jwtSecret = raw.JWT_SECRET;
   if (typeof jwtSecret !== 'string' || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
@@ -105,7 +127,9 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   return {
     DATABASE_URL: url,
     PORT: port,
-    ADMIN_TOKEN: adminToken,
+    ADMIN_USERNAME: adminUsername,
+    ADMIN_PASSWORD_HASH: adminPasswordHash,
+    ADMIN_JWT_SECRET: adminJwtSecret,
     JWT_SECRET: jwtSecret,
     STUDENT_ID_PEPPER: pepper,
     PORTAL_AUTH_ENABLED: portalAuthEnabled,

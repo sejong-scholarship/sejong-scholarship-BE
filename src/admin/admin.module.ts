@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { CLOCK, systemClock } from '../common/clock.js';
-import { AdminSessionController } from './admin-session.controller.js';
-import { AdminTokenGuard } from './admin-token.guard.js';
+import { AdminAuthController } from './auth/admin-auth.controller.js';
+import { AdminAuthGuard, AdminEnabledGuard } from './auth/admin-auth.guard.js';
+import { AdminAuthService } from './auth/admin-auth.service.js';
 import { NoticesController } from './notices/notices.controller.js';
 import { NoticesService } from './notices/notices.service.js';
 import { CollectionRunsController } from './collection-runs/collection-runs.controller.js';
@@ -9,16 +10,18 @@ import { CollectionRunsService } from './collection-runs/collection-runs.service
 import { CollectionSchedulesController } from './collection-schedules/collection-schedules.controller.js';
 import { CollectionSchedulesService } from './collection-schedules/collection-schedules.service.js';
 
-// 관리자 API (/admin/*). 모두 AdminTokenGuard 뒤에 있다 (ADR-007 임시).
+// 관리자 API (/admin/*). 로그인(/admin/auth/login)을 뺀 모두 AdminAuthGuard(관리자 JWT) 뒤에 있다 (ADR-007).
 @Module({
   controllers: [
-    AdminSessionController,
+    AdminAuthController,
     CollectionRunsController,
     CollectionSchedulesController,
     NoticesController,
   ],
   providers: [
-    AdminTokenGuard,
+    AdminAuthService,
+    AdminAuthGuard,
+    AdminEnabledGuard,
     CollectionRunsService,
     CollectionSchedulesService,
     NoticesService,

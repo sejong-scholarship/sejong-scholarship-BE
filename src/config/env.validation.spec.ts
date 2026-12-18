@@ -14,7 +14,9 @@ describe('validateEnv', () => {
     expect(validateEnv(BASE)).toEqual({
       DATABASE_URL: URL,
       PORT: 4000,
-      ADMIN_TOKEN: undefined,
+      ADMIN_USERNAME: undefined,
+      ADMIN_PASSWORD_HASH: undefined,
+      ADMIN_JWT_SECRET: undefined,
       JWT_SECRET: SECRET,
       STUDENT_ID_PEPPER: PEPPER,
       PORTAL_AUTH_ENABLED: true,
@@ -45,14 +47,38 @@ describe('validateEnv', () => {
   });
 });
 
-describe('validateEnv — ADMIN_TOKEN', () => {
+describe('validateEnv — 관리자 로그인', () => {
+  const HASH = '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$aGFzaA';
+  const ADMIN_SECRET = 'b'.repeat(32);
+
   it('없거나 비면 undefined (관리자 API 비활성)', () => {
-    expect(validateEnv(BASE).ADMIN_TOKEN).toBeUndefined();
-    expect(validateEnv({ ...BASE, ADMIN_TOKEN: '' }).ADMIN_TOKEN).toBeUndefined();
+    const env = validateEnv({ ...BASE, ADMIN_USERNAME: '', ADMIN_PASSWORD_HASH: '' });
+    expect(env.ADMIN_USERNAME).toBeUndefined();
+    expect(env.ADMIN_PASSWORD_HASH).toBeUndefined();
+    expect(env.ADMIN_JWT_SECRET).toBeUndefined();
   });
 
   it('있으면 그대로', () => {
-    expect(validateEnv({ ...BASE, ADMIN_TOKEN: 'abc123' }).ADMIN_TOKEN).toBe('abc123');
+    const env = validateEnv({
+      ...BASE,
+      ADMIN_USERNAME: 'admin',
+      ADMIN_PASSWORD_HASH: HASH,
+      ADMIN_JWT_SECRET: ADMIN_SECRET,
+    });
+    expect(env.ADMIN_USERNAME).toBe('admin');
+    expect(env.ADMIN_PASSWORD_HASH).toBe(HASH);
+    expect(env.ADMIN_JWT_SECRET).toBe(ADMIN_SECRET);
+  });
+
+  it('argon2id 해시가 아니면 실패', () => {
+    expect(() => validateEnv({ ...BASE, ADMIN_PASSWORD_HASH: 'plain-password' })).toThrow(
+      /ADMIN_PASSWORD_HASH/,
+    );
+  });
+
+  it('ADMIN_JWT_SECRET이 짧거나 JWT_SECRET과 같으면 실패', () => {
+    expect(() => validateEnv({ ...BASE, ADMIN_JWT_SECRET: 'short' })).toThrow(/ADMIN_JWT_SECRET/);
+    expect(() => validateEnv({ ...BASE, ADMIN_JWT_SECRET: SECRET })).toThrow(/ADMIN_JWT_SECRET/);
   });
 });
 

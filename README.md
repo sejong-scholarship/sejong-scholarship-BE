@@ -17,14 +17,19 @@ npm run start:dev             # http://localhost:4000/health · http://localhost
 
 ## 관리자 API (수집 실행)
 
-`/admin/*`는 요청 헤더 `x-admin-token`이 `.env`의 `ADMIN_TOKEN`과 같을 때만 열린다 (ADR-007 임시). 틀리거나 없거나 `ADMIN_TOKEN`이 비어 있으면 404.
+`/admin/*`는 관리자 아이디·비밀번호로 로그인해 받은 JWT(`Authorization: Bearer ...`, 8시간)로만 열린다 (ADR-007). `.env`에 `ADMIN_USERNAME` · `ADMIN_PASSWORD_HASH` · `ADMIN_JWT_SECRET`이 모두 있어야 하고, 하나라도 비면 로그인 포함 `/admin/*` 전체가 404. `Authorization` 헤더가 없어도 404, 잘못되거나 만료된 토큰은 401.
 
 ```bash
-echo "ADMIN_TOKEN=$(openssl rand -hex 32)" >> .env   # 값은 커밋하지 않는다
-curl -i -H "x-admin-token: <ADMIN_TOKEN>" http://localhost:4000/admin/session   # 204면 정상
+npm run admin:hash    # 비밀번호를 표준입력으로 받아 argon2id 해시 출력 (입력은 화면에 안 보인다)
+# .env: ADMIN_USERNAME=<아이디>
+#       ADMIN_PASSWORD_HASH='<위 해시>'   (작은따옴표 필수: $ 문자)
+#       ADMIN_JWT_SECRET=$(openssl rand -hex 32)   # 학생 JWT_SECRET과 달라야 한다
+curl -s -X POST http://localhost:4000/admin/auth/login -H 'content-type: application/json' \
+  -d '{"username":"<아이디>","password":"<비밀번호>"}'   # → { accessToken, expiresIn, username }
+curl -i -H "Authorization: Bearer <accessToken>" http://localhost:4000/admin/auth/me   # 200
 ```
 
-Swagger(`/docs`)에서는 Authorize에 같은 키를 넣는다. 수집 자체는 pipeline 워커가 `collection_runs` 대기열을 보고 실행한다 (ADR-010).
+Swagger(`/docs`)에서는 로그인 응답의 `accessToken`을 Authorize에 넣는다. 수집 자체는 pipeline 워커가 `collection_runs` 대기열을 보고 실행한다 (ADR-010).
 
 ## 학생 인증 · 프로필 · 공고 API
 
