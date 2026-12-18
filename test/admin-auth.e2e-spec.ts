@@ -63,6 +63,30 @@ describe('Admin auth (e2e)', () => {
       await login({ username: 'a', password: 'x', extra: 1 }).expect(400);
     });
 
+    it('동시에 보낸 실패 요청도 IP당 5회까지만 검증한다 (해시 검증 중 한도 우회 방지)', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 12 }, (_, i) =>
+          login({ username: ADMIN_USERNAME, password: `parallel-wrong-${i}` }),
+        ),
+      );
+      const statuses = results.map((r) => r.status);
+      expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(7);
+    });
+
+    it('동시에 보낸 성공 요청은 실패로 남지 않는다', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          login({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD }),
+        ),
+      );
+      expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+      for (let i = 0; i < 4; i++) {
+        await login({ username: ADMIN_USERNAME, password: `wrong-${i}` }).expect(401);
+      }
+      await login({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD }).expect(200);
+    });
+
     it('IP당 실패 5회 뒤에는 올바른 비밀번호도 429', async () => {
       for (let i = 0; i < 5; i++) {
         await login({ username: ADMIN_USERNAME, password: `wrong-${i}` }).expect(401);

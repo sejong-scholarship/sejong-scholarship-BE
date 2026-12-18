@@ -58,4 +58,18 @@ describe('RateLimiter', () => {
     limiter.reset();
     expect(() => limiter.consume([{ key: 'a', rule }])).not.toThrow();
   });
+
+  it('release는 record로 남긴 기록 하나만 되돌린다', () => {
+    const first = limiter.record('a', rule);
+    nowMs += 1;
+    const second = limiter.record('a', rule);
+    expect(limiter.isExhausted('a', rule)).toBe(true);
+    limiter.release('a', second);
+    expect(limiter.isExhausted('a', rule)).toBe(false);
+    limiter.release('a', second); // 이미 되돌린 기록은 무시
+    limiter.record('a', rule);
+    expect(limiter.isExhausted('a', rule)).toBe(true);
+    limiter.release('a', first);
+    expect(limiter.isExhausted('a', rule)).toBe(false);
+  });
 });

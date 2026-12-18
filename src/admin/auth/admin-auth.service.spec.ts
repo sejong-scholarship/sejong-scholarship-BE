@@ -1,4 +1,5 @@
 import type { ConfigService } from '@nestjs/config';
+import * as argon2 from 'argon2';
 import type { Env } from '../../config/env.validation.js';
 import { AdminAuthService } from './admin-auth.service.js';
 
@@ -24,4 +25,19 @@ describe('AdminAuthService.credentials', () => {
       expect(serviceWith({ ...full, [key]: undefined }).credentials()).toBeUndefined();
     },
   );
+});
+
+describe('AdminAuthService 가짜 해시 (아이디가 틀렸을 때의 검증 비용)', () => {
+  it('설정된 해시와 같은 m·t·p로 만든다', async () => {
+    const real = await argon2.hash('irrelevant-test-value', {
+      type: argon2.argon2id,
+      memoryCost: 4096,
+      timeCost: 2,
+      parallelism: 1,
+    });
+    const svc = serviceWith({}) as unknown as { getDummyHash(h: string): Promise<string> };
+    const dummy = await svc.getDummyHash(real);
+    expect(dummy).toMatch(/^\$argon2id\$v=19\$m=4096,t=2,p=1\$/);
+    expect(dummy).not.toBe(real);
+  });
 });

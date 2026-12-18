@@ -69,13 +69,23 @@ export class RateLimiter {
     return times.length >= rule.limit;
   }
 
-  /** 검사 없이 한 번 기록한다 (실패·잠금 사건 기록용) */
-  record(key: string, rule: RateRule): void {
+  /** 검사 없이 한 번 기록한다 (실패·잠금 사건 기록용). 기록한 시각을 돌려준다 (release용). */
+  record(key: string, rule: RateRule): number {
     const now = this.clock.now().getTime();
     const times = (this.hits.get(key) ?? []).filter(
       (t) => now - t < rule.windowMs,
     );
     this.store(key, [...times, now]);
+    return now;
+  }
+
+  /** record로 남긴 기록 하나를 되돌린다 (미리 잡아 둔 실패 자리를 성공 시 반납). */
+  release(key: string, at: number): void {
+    const times = this.hits.get(key);
+    if (!times) return;
+    const i = times.lastIndexOf(at);
+    if (i === -1) return;
+    this.store(key, [...times.slice(0, i), ...times.slice(i + 1)]);
   }
 
   reset(): void {
