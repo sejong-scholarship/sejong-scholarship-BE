@@ -7,6 +7,9 @@ import { NoticesController } from './notices/notices.controller.js';
 import { NoticesService } from './notices/notices.service.js';
 import { CollectionRunsController } from './collection-runs/collection-runs.controller.js';
 import { CollectionRunsService } from './collection-runs/collection-runs.service.js';
+import { RunLogsService } from './run-logs/run-logs.service.js';
+import { StructuringRunsController } from './structuring-runs/structuring-runs.controller.js';
+import { StructuringRunsService } from './structuring-runs/structuring-runs.service.js';
 import { CollectionSchedulesController } from './collection-schedules/collection-schedules.controller.js';
 import { CollectionSchedulesService } from './collection-schedules/collection-schedules.service.js';
 
@@ -16,6 +19,7 @@ import { CollectionSchedulesService } from './collection-schedules/collection-sc
     AdminAuthController,
     CollectionRunsController,
     CollectionSchedulesController,
+    StructuringRunsController,
     NoticesController,
   ],
   providers: [
@@ -24,6 +28,8 @@ import { CollectionSchedulesService } from './collection-schedules/collection-sc
     AdminEnabledGuard,
     CollectionRunsService,
     CollectionSchedulesService,
+    RunLogsService,
+    StructuringRunsService,
     NoticesService,
     { provide: CLOCK, useValue: systemClock },
   ],

@@ -1,3 +1,5 @@
+import { CreateStructuringRunDto } from './structuring-runs/structuring-run.dto.js';
+import { RunLogsQueryDto } from './run-logs/run-logs.dto.js';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateCollectionRunDto } from './collection-runs/create-collection-run.dto.js';
@@ -111,5 +113,47 @@ describe('ListCollectionRunsQueryDto', () => {
 
   it.each(['0', '101', 'abc'])('limit=%s 거부', async (limit) => {
     expect(await errorsOf(ListCollectionRunsQueryDto, { limit })).toEqual(['limit']);
+  });
+});
+
+describe('CreateStructuringRunDto', () => {
+  const check = (body: unknown) => errorsOf(CreateStructuringRunDto, body);
+
+  it('빈 본문·전체 옵션 허용', async () => {
+    expect(await check({})).toEqual([]);
+    expect(
+      await check({ source: 'manual', limit: 2000, batch: true, retryFailed: false }),
+    ).toEqual([]);
+    expect(await check({ limit: 1 })).toEqual([]);
+  });
+
+  it.each([
+    [{ limit: 0 }, 'limit'],
+    [{ limit: 2001 }, 'limit'],
+    [{ limit: 1.5 }, 'limit'],
+    [{ source: 'x' }, 'source'],
+    [{ batch: 'true' }, 'batch'],
+    [{ retryFailed: 0 }, 'retryFailed'],
+    [{ extra: 1 }, 'extra'],
+  ])('%j 거부', async (body, prop) => {
+    expect(await check(body)).toEqual([prop]);
+  });
+});
+
+describe('RunLogsQueryDto', () => {
+  const check = (q: unknown) => errorsOf(RunLogsQueryDto, q);
+
+  it('기본 limit 500, 범위 안 허용', async () => {
+    expect(plainToInstance(RunLogsQueryDto, {}).limit).toBe(500);
+    expect(await check({ after: '0', limit: '1000' })).toEqual([]);
+  });
+
+  it.each([
+    [{ after: '-1' }, 'after'],
+    [{ after: 'x' }, 'after'],
+    [{ limit: '0' }, 'limit'],
+    [{ limit: '1001' }, 'limit'],
+  ])('%j 거부', async (q, prop) => {
+    expect(await check(q)).toEqual([prop]);
   });
 });
