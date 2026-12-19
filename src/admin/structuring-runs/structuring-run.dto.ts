@@ -152,7 +152,7 @@ export class StructuringRunDto {
     format: 'date-time',
     nullable: true,
     description:
-      'estimatedAt + 60분. 이 시각이 지나면 승인은 409 estimate_stale',
+      'estimatedAt + 60분. 이 시각이 지나면 승인은 409 ESTIMATE_STALE',
   })
   approveExpiresAt: Date | null;
 }
@@ -167,7 +167,7 @@ export class StructuringRunListDto {
 }
 
 export class StructuringRunActiveErrorDto extends ErrorResponseDto {
-  @ApiProperty({ example: 'structuring_run_active' })
+  @ApiProperty({ example: 'STRUCTURING_RUN_ACTIVE' })
   declare code: string;
 
   @ApiProperty({ type: StructuringRunDto, required: false })

@@ -147,13 +147,13 @@ describe('Admin structuring (e2e)', () => {
     });
 
     it.each(['estimating', 'awaiting_approval', 'queued', 'running'] as const)(
-      '%s 실행이 있으면 409 structuring_run_active',
+      '%s 실행이 있으면 409 STRUCTURING_RUN_ACTIVE',
       async (status) => {
         const run = await seedRun({ status });
         const res = await post('/admin/structuring-runs', {}).expect(409);
         expect(res.body).toMatchObject({
           statusCode: 409,
-          code: 'structuring_run_active',
+          code: 'STRUCTURING_RUN_ACTIVE',
           run: { id: run.id },
         });
       },
@@ -174,7 +174,7 @@ describe('Admin structuring (e2e)', () => {
       const codes = results.map((r) => r.status).sort((a, b) => a - b);
       expect(codes).toEqual([201, 409, 409, 409, 409, 409]);
       for (const r of results.filter((x) => x.status === 409)) {
-        expect(r.body.code).toBe('structuring_run_active');
+        expect(r.body.code).toBe('STRUCTURING_RUN_ACTIVE');
       }
       expect(await ctx.prisma.structuringRun.count()).toBe(1);
     });
@@ -276,19 +276,19 @@ describe('Admin structuring (e2e)', () => {
       'succeeded',
       'failed',
       'cancelled',
-    ] as const)('%s → 409 invalid_status', async (status) => {
+    ] as const)('%s → 409 INVALID_STATUS', async (status) => {
       const run = await seedRun({ status });
       const res = await post(
         `/admin/structuring-runs/${run.id}/approve`,
       ).expect(409);
-      expect(res.body.code).toBe('invalid_status');
+      expect(res.body.code).toBe('INVALID_STATUS');
       const row = await ctx.prisma.structuringRun.findUniqueOrThrow({
         where: { id: run.id },
       });
       expect(row.status).toBe(status);
     });
 
-    it('allowed=false → 409 estimate_not_allowed', async () => {
+    it('allowed=false → 409 ESTIMATE_NOT_ALLOWED', async () => {
       const run = await awaiting(
         {},
         { ...ESTIMATE_OK, allowed: false, worstCostUsd: 9 },
@@ -296,7 +296,7 @@ describe('Admin structuring (e2e)', () => {
       const res = await post(
         `/admin/structuring-runs/${run.id}/approve`,
       ).expect(409);
-      expect(res.body.code).toBe('estimate_not_allowed');
+      expect(res.body.code).toBe('ESTIMATE_NOT_ALLOWED');
       expect(
         (
           await ctx.prisma.structuringRun.findUniqueOrThrow({
@@ -306,7 +306,7 @@ describe('Admin structuring (e2e)', () => {
       ).toBe('awaiting_approval');
     });
 
-    it('estimate가 없어도 estimate_not_allowed', async () => {
+    it('estimate가 없어도 ESTIMATE_NOT_ALLOWED', async () => {
       const run = await seedRun({
         status: 'awaiting_approval',
         estimatedAt: new Date(),
@@ -314,17 +314,17 @@ describe('Admin structuring (e2e)', () => {
       const res = await post(
         `/admin/structuring-runs/${run.id}/approve`,
       ).expect(409);
-      expect(res.body.code).toBe('estimate_not_allowed');
+      expect(res.body.code).toBe('ESTIMATE_NOT_ALLOWED');
     });
 
-    it('estimatedAt 61분 전 → 409 estimate_stale, 59분 전 → 200', async () => {
+    it('estimatedAt 61분 전 → 409 ESTIMATE_STALE, 59분 전 → 200', async () => {
       const stale = await awaiting({
         estimatedAt: new Date(Date.now() - 61 * MIN),
       });
       const res = await post(
         `/admin/structuring-runs/${stale.id}/approve`,
       ).expect(409);
-      expect(res.body.code).toBe('estimate_stale');
+      expect(res.body.code).toBe('ESTIMATE_STALE');
       await ctx.prisma.structuringRun.update({
         where: { id: stale.id },
         data: { status: 'cancelled' },
@@ -343,16 +343,16 @@ describe('Admin structuring (e2e)', () => {
       const res = await post(
         `/admin/structuring-runs/${run.id}/approve`,
       ).expect(409);
-      expect(res.body.code).toBe('estimate_not_allowed');
+      expect(res.body.code).toBe('ESTIMATE_NOT_ALLOWED');
     });
 
-    it('두 번 승인하면 두 번째는 409 invalid_status', async () => {
+    it('두 번 승인하면 두 번째는 409 INVALID_STATUS', async () => {
       const run = await awaiting();
       await post(`/admin/structuring-runs/${run.id}/approve`).expect(200);
       const res = await post(
         `/admin/structuring-runs/${run.id}/approve`,
       ).expect(409);
-      expect(res.body.code).toBe('invalid_status');
+      expect(res.body.code).toBe('INVALID_STATUS');
     });
 
     it('없는 실행 404', async () => {
@@ -398,13 +398,13 @@ describe('Admin structuring (e2e)', () => {
     });
 
     it.each(['succeeded', 'failed', 'cancelled'] as const)(
-      '%s → 409 invalid_status',
+      '%s → 409 INVALID_STATUS',
       async (status) => {
         const run = await seedRun({ status });
         const res = await post(
           `/admin/structuring-runs/${run.id}/cancel`,
         ).expect(409);
-        expect(res.body.code).toBe('invalid_status');
+        expect(res.body.code).toBe('INVALID_STATUS');
       },
     );
 

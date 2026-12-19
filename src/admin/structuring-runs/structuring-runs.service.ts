@@ -91,7 +91,7 @@ export class StructuringRunsService {
       if ((run.estimate as { allowed?: unknown } | null)?.allowed !== true) {
         throw new ApiException(
           HttpStatus.CONFLICT,
-          'estimate_not_allowed',
+          'ESTIMATE_NOT_ALLOWED',
           '예상 비용이 상한을 넘거나 실행할 수 없는 상태라 승인할 수 없습니다',
         );
       }
@@ -100,7 +100,7 @@ export class StructuringRunsService {
       if (!expires || now.getTime() > expires.getTime()) {
         throw new ApiException(
           HttpStatus.CONFLICT,
-          'estimate_stale',
+          'ESTIMATE_STALE',
           '예상 비용이 오래되었습니다. 취소하고 새로 요청하세요',
         );
       }
@@ -219,7 +219,7 @@ export class StructuringRunsService {
   private runActive(active: StructuringRun | null): ApiException {
     return new ApiException(
       HttpStatus.CONFLICT,
-      'structuring_run_active',
+      'STRUCTURING_RUN_ACTIVE',
       '이미 진행 중인 구조화 실행이 있습니다',
       active ? { run: this.toDto(active) } : {},
     );
@@ -228,7 +228,7 @@ export class StructuringRunsService {
   private invalidStatus(run: StructuringRun): ApiException {
     return new ApiException(
       HttpStatus.CONFLICT,
-      'invalid_status',
+      'INVALID_STATUS',
       `현재 상태(${run.status})에서는 할 수 없습니다`,
     );
   }
@@ -236,7 +236,7 @@ export class StructuringRunsService {
   private changing(): ApiException {
     return new ApiException(
       HttpStatus.CONFLICT,
-      'invalid_status',
+      'INVALID_STATUS',
       '실행 상태가 바뀌는 중입니다. 다시 시도하세요',
     );
   }

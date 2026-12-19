@@ -63,7 +63,7 @@ export class StructuringRunsController {
   })
   @ApiConflictResponse({
     type: StructuringRunActiveErrorDto,
-    description: 'structuring_run_active — 진행 중인 구조화 실행이 있음',
+    description: 'STRUCTURING_RUN_ACTIVE — 진행 중인 구조화 실행이 있음',
   })
   create(
     @Body() dto: CreateStructuringRunDto,
@@ -101,7 +101,7 @@ export class StructuringRunsController {
   @ApiConflictResponse({
     type: ErrorResponseDto,
     description:
-      'invalid_status(승인 대기가 아님) · estimate_not_allowed(allowed=false) · estimate_stale(예상 후 60분 경과)',
+      'INVALID_STATUS(승인 대기가 아님) · ESTIMATE_NOT_ALLOWED(allowed=false) · ESTIMATE_STALE(예상 후 60분 경과)',
   })
   approve(
     @Param('id') id: string,
@@ -120,7 +120,7 @@ export class StructuringRunsController {
   @ApiOkResponse({ type: StructuringRunDto })
   @ApiConflictResponse({
     type: ErrorResponseDto,
-    description: 'invalid_status — 이미 끝난 실행',
+    description: 'INVALID_STATUS — 이미 끝난 실행',
   })
   cancel(@Param('id') id: string): Promise<StructuringRunDto> {
     return this.runs.cancel(id);

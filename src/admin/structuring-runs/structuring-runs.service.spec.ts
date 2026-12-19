@@ -55,7 +55,7 @@ describe('StructuringRunsService.approve 만료 경계', () => {
     expect(updateMany).toHaveBeenCalled();
   });
 
-  it('60분 1ms 지나면 estimate_stale', async () => {
+  it('60분 1ms 지나면 ESTIMATE_STALE', async () => {
     const { svc, updateMany } = setup(
       makeRun(),
       new Date(est.getTime() + APPROVE_VALID_MS + 1),
@@ -63,7 +63,7 @@ describe('StructuringRunsService.approve 만료 경계', () => {
     await expect(
       svc.approve('11111111-1111-4111-8111-111111111111', 'admin'),
     ).rejects.toMatchObject({
-      code: 'estimate_stale',
+      code: 'ESTIMATE_STALE',
     });
     expect(updateMany).not.toHaveBeenCalled();
   });

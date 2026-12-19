@@ -1746,7 +1746,7 @@
             }
           },
           "409": {
-            "description": "structuring_run_active — 진행 중인 구조화 실행이 있음",
+            "description": "STRUCTURING_RUN_ACTIVE — 진행 중인 구조화 실행이 있음",
             "content": {
               "application/json": {
                 "schema": {
@@ -1937,7 +1937,7 @@
             }
           },
           "409": {
-            "description": "invalid_status(승인 대기가 아님) · estimate_not_allowed(allowed=false) · estimate_stale(예상 후 60분 경과)",
+            "description": "INVALID_STATUS(승인 대기가 아님) · ESTIMATE_NOT_ALLOWED(allowed=false) · ESTIMATE_STALE(예상 후 60분 경과)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2004,7 +2004,7 @@
             }
           },
           "409": {
-            "description": "invalid_status — 이미 끝난 실행",
+            "description": "INVALID_STATUS — 이미 끝난 실행",
             "content": {
               "application/json": {
                 "schema": {
@@ -4088,7 +4088,7 @@
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "estimatedAt + 60분. 이 시각이 지나면 승인은 409 estimate_stale"
+            "description": "estimatedAt + 60분. 이 시각이 지나면 승인은 409 ESTIMATE_STALE"
           }
         },
         "required": [
@@ -4122,7 +4122,7 @@
           },
           "code": {
             "type": "string",
-            "example": "structuring_run_active",
+            "example": "STRUCTURING_RUN_ACTIVE",
             "description": "VALIDATION_FAILED · NOT_FOUND · RUN_IN_PROGRESS · RUN_FINISHED 등 (docs tech/api/00-common.md)"
           },
           "message": {
