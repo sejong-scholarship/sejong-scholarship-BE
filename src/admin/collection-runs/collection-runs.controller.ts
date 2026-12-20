@@ -25,6 +25,7 @@ import { ErrorResponseDto } from '../../common/error-response.dto.js';
 import { ADMIN_SECURITY } from '../admin-security.js';
 import { AdminAuthGuard, type AdminPrincipal } from '../auth/admin-auth.guard.js';
 import { CurrentAdmin } from '../auth/current-admin.js';
+import { RunLogsDto, RunLogsQueryDto } from '../run-logs/run-logs.dto.js';
 import { CollectionRunDto, RunInProgressErrorDto } from './collection-run.dto.js';
 import { CollectionRunsService } from './collection-runs.service.js';
 import { CreateCollectionRunDto } from './create-collection-run.dto.js';
@@ -95,5 +96,17 @@ export class CollectionRunsController {
   })
   cancel(@Param('id') id: string): Promise<CollectionRunDto> {
     return this.runs.cancel(id);
+  }
+
+  @Get(':id/logs')
+  @ApiOperation({ summary: 'ADM-L1 수집 실행 로그 (after 이후 줄)' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ type: RunLogsDto })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: 'VALIDATION_FAILED',
+  })
+  logs(@Param('id') id: string, @Query() query: RunLogsQueryDto): Promise<RunLogsDto> {
+    return this.runs.readLogs(id, query);
   }
 }

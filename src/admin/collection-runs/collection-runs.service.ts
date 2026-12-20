@@ -4,6 +4,8 @@ import { isUUID } from 'class-validator';
 import { ApiException } from '../../common/api-exception.js';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import type { RunLogsDto, RunLogsQueryDto } from '../run-logs/run-logs.dto.js';
+import { RunLogsService } from '../run-logs/run-logs.service.js';
 import { toOptionsJson } from '../collection-options.dto.js';
 import type { CollectionRunDto } from './collection-run.dto.js';
 import type { CreateCollectionRunDto } from './create-collection-run.dto.js';
@@ -18,6 +20,7 @@ const MAX_ATTEMPTS = 3;
 export class CollectionRunsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly logs: RunLogsService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -89,6 +92,13 @@ export class CollectionRunsService {
       'RUN_FINISHED',
       '수집 상태가 바뀌는 중입니다. 다시 시도하세요',
     );
+  }
+
+  // ADM-L1. 끝난 상태(succeeded·failed·cancelled)이고 더 줄 게 없으면 done.
+  async readLogs(id: string, query: RunLogsQueryDto): Promise<RunLogsDto> {
+    const run = await this.findOrThrow(id);
+    const finished = ['succeeded', 'failed', 'cancelled'].includes(run.status);
+    return this.logs.read('collection', id, query, finished);
   }
 
   private findActive(source: string): Promise<CollectionRun | null> {

@@ -1475,6 +1475,94 @@
         ]
       }
     },
+    "/admin/collection-runs/{id}/logs": {
+      "get": {
+        "operationId": "CollectionRunsController_logs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "이 seq 이후(초과)의 줄만. 생략하면 처음부터",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 500,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLogsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-L1 수집 실행 로그 (after 이후 줄)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/collection-schedules": {
       "get": {
         "operationId": "CollectionSchedulesController_list",
@@ -1597,6 +1685,476 @@
           }
         ],
         "summary": "ADM-7 자동 실행 설정 수정",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/structuring-runs": {
+      "post": {
+        "operationId": "StructuringRunsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStructuringRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuringRunDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "STRUCTURING_RUN_ACTIVE — 진행 중인 구조화 실행이 있음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuringRunActiveErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-S1 구조화 요청 (예상 비용 계산 요청)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "StructuringRunsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuringRunListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-S2 구조화 실행 목록 (최신순)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/structuring-runs/{id}": {
+      "get": {
+        "operationId": "StructuringRunsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuringRunDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-S3 구조화 실행 하나",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/structuring-runs/{id}/approve": {
+      "post": {
+        "operationId": "StructuringRunsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuringRunDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INVALID_STATUS(승인 대기가 아님) · ESTIMATE_NOT_ALLOWED(allowed=false) · ESTIMATE_STALE(예상 후 60분 경과)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-S4 승인 (awaiting_approval → queued)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/structuring-runs/{id}/cancel": {
+      "post": {
+        "operationId": "StructuringRunsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuringRunDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INVALID_STATUS — 이미 끝난 실행",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-S5 취소 (estimating·awaiting_approval·queued → cancelled, running → cancelRequested)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/structuring-runs/{id}/logs": {
+      "get": {
+        "operationId": "StructuringRunsController_logs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "이 seq 이후(초과)의 줄만. 생략하면 처음부터",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 500,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLogsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-S6 구조화 실행 로그 (after 이후 줄)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/structuring-summary": {
+      "get": {
+        "operationId": "StructuringRunsController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuringSummaryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — 관리자 JWT가 아니거나 만료됨 (학생 토큰 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Authorization 헤더 없음 (또는 리소스 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin-bearer": []
+          }
+        ],
+        "summary": "ADM-S7 공고 상태 요약 + 누적 구조화 비용",
         "tags": [
           "admin"
         ]
@@ -3228,6 +3786,63 @@
           "run"
         ]
       },
+      "RunLogLineDto": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "number",
+            "description": "실행마다 1부터"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warn",
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "level",
+          "message"
+        ]
+      },
+      "RunLogsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "seq 오름차순",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunLogLineDto"
+            }
+          },
+          "nextAfter": {
+            "type": "number",
+            "nullable": true,
+            "description": "마지막 줄의 seq. 줄이 없으면 요청한 after, after도 없으면 null"
+          },
+          "done": {
+            "type": "boolean",
+            "description": "실행이 끝났고(succeeded·failed·cancelled) 더 줄 로그가 없으면 true"
+          }
+        },
+        "required": [
+          "items",
+          "nextAfter",
+          "done"
+        ]
+      },
       "CollectionScheduleDto": {
         "type": "object",
         "properties": {
@@ -3304,6 +3919,313 @@
         "required": [
           "enabled",
           "times"
+        ]
+      },
+      "CreateStructuringRunDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "sejong_board",
+              "kosaf_api",
+              "manual"
+            ],
+            "description": "생략하면 전체 출처"
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2000,
+            "default": 50
+          },
+          "batch": {
+            "type": "boolean",
+            "default": false,
+            "description": "Batch API (50% 할인, 최대 24시간)"
+          },
+          "retryFailed": {
+            "type": "boolean",
+            "default": false,
+            "description": "실패한 공고도 다시 대상에 포함"
+          }
+        }
+      },
+      "StructuringRunStatus": {
+        "type": "string",
+        "enum": [
+          "estimating",
+          "awaiting_approval",
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "StructuringOptionsDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "sejong_board",
+              "kosaf_api",
+              "manual"
+            ]
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "batch": {
+            "type": "boolean"
+          },
+          "retryFailed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "limit",
+          "batch",
+          "retryFailed"
+        ]
+      },
+      "StructuringRunDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trigger": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CollectionRunTrigger"
+              }
+            ]
+          },
+          "requestedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StructuringRunStatus"
+              }
+            ]
+          },
+          "options": {
+            "$ref": "#/components/schemas/StructuringOptionsDto"
+          },
+          "estimate": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "description": "워커가 쓴 예상 비용: { targets, excluded, mode, model, inputTokens, outputTokens, estCostUsd, worstCostUsd, limitUsd, allowed, mock }"
+          },
+          "estimatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelRequested": {
+            "type": "boolean"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "heartbeatAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "workerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "호스트명-PID"
+          },
+          "progress": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "description": "{ phase: \"estimating\"|\"submitting\"|\"waiting_batch\"|\"structuring\"|\"saving\", processed, total, batchId? }"
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true,
+            "description": "{ counts, failedReasons, usage, costUsd, batchId, quotesTotal, quotesFailed, unparsedMoved, mock, cancelled }"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "실패 사유 한 줄"
+          },
+          "approveExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "estimatedAt + 60분. 이 시각이 지나면 승인은 409 ESTIMATE_STALE"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "requestedBy",
+          "status",
+          "options",
+          "estimate",
+          "estimatedAt",
+          "approvedBy",
+          "approvedAt",
+          "cancelRequested",
+          "requestedAt",
+          "startedAt",
+          "finishedAt",
+          "heartbeatAt",
+          "workerId",
+          "progress",
+          "result",
+          "error",
+          "approveExpiresAt"
+        ]
+      },
+      "StructuringRunActiveErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 404
+          },
+          "code": {
+            "type": "string",
+            "example": "STRUCTURING_RUN_ACTIVE",
+            "description": "VALIDATION_FAILED · NOT_FOUND · RUN_IN_PROGRESS · RUN_FINISHED 등 (docs tech/api/00-common.md)"
+          },
+          "message": {
+            "type": "string",
+            "example": "Cannot GET /admin/session"
+          },
+          "run": {
+            "$ref": "#/components/schemas/StructuringRunDto"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
+        ]
+      },
+      "StructuringRunListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "최신순",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StructuringRunDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "NoticeCountsDto": {
+        "type": "object",
+        "properties": {
+          "collected": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "published": {
+            "type": "number"
+          },
+          "hidden": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "collected",
+          "failed",
+          "published",
+          "hidden"
+        ]
+      },
+      "NoticeTotalsDto": {
+        "type": "object",
+        "properties": {
+          "collected": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "published": {
+            "type": "number"
+          },
+          "hidden": {
+            "type": "number"
+          },
+          "structured": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "collected",
+          "failed",
+          "published",
+          "hidden",
+          "structured"
+        ]
+      },
+      "StructuringSummaryDto": {
+        "type": "object",
+        "properties": {
+          "notices": {
+            "$ref": "#/components/schemas/NoticeTotalsDto"
+          },
+          "bySource": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NoticeCountsDto"
+            },
+            "description": "출처별 공고 수 (키: sejong_board · kosaf_api · manual 등)"
+          },
+          "totalCostUsd": {
+            "type": "number",
+            "description": "구조화 실행 result.costUsd 합 (mock 제외)"
+          }
+        },
+        "required": [
+          "notices",
+          "bySource",
+          "totalCostUsd"
         ]
       },
       "CreateNoticeFormDto": {

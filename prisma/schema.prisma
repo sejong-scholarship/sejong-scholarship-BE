@@ -51,6 +51,59 @@ model CollectionRun {
   @@map("collection_runs")
 }
 
+enum StructuringRunStatus {
+  estimating
+  awaiting_approval
+  queued
+  running
+  succeeded
+  failed
+  cancelled
+
+  @@map("structuring_run_status")
+}
+
+/// LLM 구조화 실행 (ADR-012). BE가 요청·승인·취소 요청, pipeline 워커가 비용 계산·실행·결과 기록.
+/// 진행 중(estimating·awaiting_approval·queued·running)은 전체에서 1개 — 마이그레이션 SQL의 부분 고유 인덱스 `structuring_runs_single_active`로 보장.
+model StructuringRun {
+  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trigger         CollectionRunTrigger   @default(manual)
+  requestedBy     String?                @map("requested_by")
+  status          StructuringRunStatus   @default(estimating)
+  options         Json                   @default("{}")
+  estimate        Json?
+  estimatedAt     DateTime?              @map("estimated_at") @db.Timestamptz(6)
+  approvedBy      String?                @map("approved_by")
+  approvedAt      DateTime?              @map("approved_at") @db.Timestamptz(6)
+  cancelRequested Boolean                @default(false) @map("cancel_requested")
+  requestedAt     DateTime               @default(now()) @map("requested_at") @db.Timestamptz(6)
+  startedAt       DateTime?              @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime?              @map("finished_at") @db.Timestamptz(6)
+  heartbeatAt     DateTime?              @map("heartbeat_at") @db.Timestamptz(6)
+  workerId        String?                @map("worker_id")
+  progress        Json?
+  result          Json?
+  error           String?
+
+  @@index([requestedAt(sort: Desc)])
+  @@map("structuring_runs")
+}
+
+/// 수집·구조화 실행 로그 (줄 단위). run_id는 두 테이블 공용이라 FK 없음. 실행당 최대 5,000줄(워커가 지킨다).
+/// run_kind·level CHECK 제약은 마이그레이션 SQL에만 있다.
+model RunLog {
+  id      BigInt   @id @default(autoincrement())
+  runKind String   @map("run_kind")
+  runId   String   @map("run_id") @db.Uuid
+  seq     Int
+  at      DateTime @default(now()) @db.Timestamptz(6)
+  level   String
+  message String
+
+  @@unique([runKind, runId, seq])
+  @@map("run_logs")
+}
+
 /// 자동 실행 시각 (Asia/Seoul HH:MM). BE가 조회·수정, pipeline 워커가 읽어 schedule 요청을 넣는다.
 model CollectionSchedule {
   source         String    @id
