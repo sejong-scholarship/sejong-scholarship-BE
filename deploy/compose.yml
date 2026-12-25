@@ -1,0 +1,82 @@
+# 운영 서버(OCI, 메모리 1GB)용. 값은 같은 폴더의 .env (.env.example 참고).
+name: sejong
+
+x-be-image: &be-image ghcr.io/sejong-scholarship/sejong-scholarship-be:${BE_TAG:-latest}
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '3' }
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    command: postgres -c shared_buffers=64MB -c max_connections=30
+    environment:
+      POSTGRES_USER: sejong
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: sejong_scholarship
+    volumes: ['db:/var/lib/postgresql/data']
+    healthcheck:
+      test: pg_isready -U sejong -d sejong_scholarship
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 300m
+    logging: *logging
+
+  be:
+    image: *be-image
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=256
+      PORT: 4000
+      DATABASE_URL: &database-url postgresql://sejong:${POSTGRES_PASSWORD:?}@db:5432/sejong_scholarship?schema=public&connection_limit=5
+      TRUST_PROXY_HOPS: 1 # Caddy 하나. Caddy가 X-Forwarded-For를 방문자 IP 하나로 다시 쓴다
+      FR_ORIGIN: ${FR_ORIGIN:?}
+      COOKIE_SECURE: 'true'
+      JWT_SECRET: ${JWT_SECRET:?}
+      STUDENT_ID_PEPPER: ${STUDENT_ID_PEPPER:?}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-}
+      PORTAL_AUTH_ENABLED: ${PORTAL_AUTH_ENABLED:-true}
+      EMAIL_VERIFICATION_ENABLED: ${EMAIL_VERIFICATION_ENABLED:-true}
+      MAIL_MOCK: 'false'
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+    mem_limit: 450m
+    logging: *logging
+
+  # deploy.sh가 새 이미지를 켜기 전에 한 번 실행한다
+  migrate:
+    image: *be-image
+    profiles: [tools]
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: *database-url
+    command: npx prisma migrate deploy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      ORIGIN_SECRET: ${ORIGIN_SECRET:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    mem_limit: 100m
+    logging: *logging
+
+volumes:
+  db:
+  caddy:

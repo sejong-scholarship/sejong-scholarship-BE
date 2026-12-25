@@ -1,0 +1,28 @@
+name: Image
+on:
+  pull_request:
+    paths: [Dockerfile, .dockerignore, package-lock.json, 'prisma/**', .github/workflows/image.yml]
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/sejong-scholarship/sejong-scholarship-be
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+      # PR에서는 빌드만 확인하고 올리지 않는다
+      - if: github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$IMAGE"
