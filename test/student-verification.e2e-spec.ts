@@ -419,7 +419,7 @@ describe('재학생 인증 (e2e)', () => {
       const { accessToken, userId } = await unverified('a@gmail.com');
       ctx.mails.length = 0;
       const res = await request(accessToken, 'Me@SJU.ac.kr').expect(202);
-      expect(res.body).toEqual({ message: expect.any(String) });
+      expect(res.body).toEqual({ message: expect.any(String), verificationRequired: true });
       expect(ctx.mails).toHaveLength(1);
       expect(ctx.mails[0].to).toBe('me@sju.ac.kr');
       expect(ctx.mails[0].link).toMatch(
@@ -464,7 +464,7 @@ describe('재학생 인증 (e2e)', () => {
       ctx.limiter.reset();
       ctx.mails.length = 0;
       const res = await request(b.accessToken, 'x@sju.ac.kr').expect(202);
-      expect(res.body).toEqual({ message: expect.any(String) });
+      expect(res.body).toEqual({ message: expect.any(String), verificationRequired: true });
       await new Promise((r) => setTimeout(r, 50));
       expect(ctx.mails).toHaveLength(0);
     });

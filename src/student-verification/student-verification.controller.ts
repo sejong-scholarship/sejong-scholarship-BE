@@ -7,6 +7,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -25,6 +26,7 @@ import type { Request } from 'express';
 import { AcceptedDto } from '../auth/auth.dto.js';
 import { CurrentUser, type AuthUser } from '../auth/current-user.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import type { Env } from '../config/env.validation.js';
 import { ErrorResponseDto } from '../common/error-response.dto.js';
 import {
   ConfirmSjuEmailDto,
@@ -34,9 +36,15 @@ import {
 } from './student-verification.dto.js';
 import { StudentVerificationService } from './student-verification.service.js';
 
-const ACCEPTED: AcceptedDto = {
-  message: '요청을 받았습니다. 학교 메일함을 확인해 주세요',
-};
+// 계정 상태와 무관하게 서버 설정만으로 정해진다 (계정 존재를 드러내지 않음)
+function accepted(verificationRequired: boolean): AcceptedDto {
+  return {
+    message: verificationRequired
+      ? '요청을 받았습니다. 학교 메일함을 확인해 주세요'
+      : '요청을 처리했습니다',
+    verificationRequired,
+  };
+}
 
 @ApiTags('student-verification')
 @ApiBearerAuth()
@@ -47,7 +55,10 @@ const ACCEPTED: AcceptedDto = {
 @UseGuards(JwtAuthGuard)
 @Controller('me/student-verification')
 export class StudentVerificationController {
-  constructor(private readonly verification: StudentVerificationService) {}
+  constructor(
+    private readonly verification: StudentVerificationService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   @Post('portal')
   @HttpCode(HttpStatus.OK)
@@ -112,7 +123,7 @@ export class StudentVerificationController {
     @Req() req: Request,
   ): Promise<AcceptedDto> {
     await this.verification.requestEmail(user.id, dto.sjuEmail, clientIp(req));
-    return ACCEPTED;
+    return accepted(this.config.get('EMAIL_VERIFICATION_ENABLED', { infer: true }));
   }
 
   @Post('email/confirm')

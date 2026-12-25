@@ -8,6 +8,7 @@ const BASE = {
   JWT_SECRET: SECRET,
   STUDENT_ID_PEPPER: PEPPER,
 };
+const SMTP = { SMTP_USER: 'sender@example.com', SMTP_PASS: 'abcd efgh ijkl mnop' };
 
 describe('validateEnv', () => {
   it('기본값', () => {
@@ -21,7 +22,12 @@ describe('validateEnv', () => {
       STUDENT_ID_PEPPER: PEPPER,
       PORTAL_AUTH_ENABLED: true,
       FR_ORIGIN: 'http://localhost:5173',
+      EMAIL_VERIFICATION_ENABLED: true,
       MAIL_MOCK: true,
+      SMTP_HOST: 'smtp.gmail.com',
+      SMTP_PORT: 465,
+      SMTP_USER: undefined,
+      SMTP_PASS: undefined,
       COOKIE_SECURE: false,
       TRUST_PROXY_HOPS: 0,
       REFRESH_COOKIE_PATH: '/api/auth',
@@ -125,7 +131,7 @@ describe('validateEnv — 학생 인증', () => {
   });
 
   it('MAIL_MOCK · COOKIE_SECURE는 true/false만', () => {
-    expect(validateEnv({ ...BASE, MAIL_MOCK: 'false' }).MAIL_MOCK).toBe(false);
+    expect(validateEnv({ ...BASE, ...SMTP, MAIL_MOCK: 'false' }).MAIL_MOCK).toBe(false);
     expect(validateEnv({ ...BASE, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
     expect(() => validateEnv({ ...BASE, MAIL_MOCK: 'yes' })).toThrow(/MAIL_MOCK/);
   });
@@ -153,12 +159,27 @@ describe('validateEnv — 운영 위험 기본값', () => {
   it('production에서 FR_ORIGIN이 https인데 COOKIE_SECURE=false면 시작 거부', () => {
     const base = {
       ...PROD,
+      ...SMTP,
       MAIL_MOCK: 'false',
       FR_ORIGIN: 'https://scholar.example.com',
     };
     expect(() => validateEnv({ ...base, COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
     expect(() => validateEnv(base)).toThrow(/COOKIE_SECURE/);
     expect(validateEnv({ ...base, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
+  });
+
+  it('메일 인증을 끄면 production에서도 메일 설정 없이 시작한다', () => {
+    const env = validateEnv({ ...PROD, EMAIL_VERIFICATION_ENABLED: 'false' });
+    expect(env.EMAIL_VERIFICATION_ENABLED).toBe(false);
+  });
+
+  it('메일을 실제로 보내려면 SMTP 계정이 필요하다', () => {
+    const base = { ...BASE, MAIL_MOCK: 'false' };
+    expect(() => validateEnv(base)).toThrow(/SMTP_USER/);
+    expect(() => validateEnv({ ...base, SMTP_USER: SMTP.SMTP_USER })).toThrow(/SMTP_PASS/);
+    // 앱 비밀번호는 띄어쓰기째 붙여넣어도 된다
+    expect(validateEnv({ ...base, ...SMTP }).SMTP_PASS).toBe('abcdefghijklmnop');
+    expect(() => validateEnv({ ...base, ...SMTP, SMTP_PORT: 'x' })).toThrow(/SMTP_PORT/);
   });
 
   it('production이 아니면 막지 않는다', () => {

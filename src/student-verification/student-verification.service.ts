@@ -152,6 +152,18 @@ export class StudentVerificationService {
       { key: `stu:mail:email:${canonical}`, rule: MAIL_EMAIL_RULE },
       { key: `stu:mail:ip:${ip}`, rule: MAIL_IP_RULE },
     ]);
+    if (!this.config.get('EMAIL_VERIFICATION_ENABLED', { infer: true })) {
+      // 메일 인증을 끈 동안: 바로 통과. 소유를 확인하지 않은 주소라 sju_email에는 저장하지 않는다
+      // (실제 주인의 인증을 막지 않고, 확인 없이 통과한 계정을 sju_email IS NULL로 구분할 수 있게).
+      await this.prisma.user.updateMany({
+        where: { id: userId, deletedAt: null, studentVerifiedAt: null },
+        data: {
+          studentVerifiedAt: this.clock.now(),
+          studentVerificationMethod: 'sju_email',
+        },
+      });
+      return;
+    }
     const taken = await this.prisma.user.findFirst({
       where: { sjuEmail: canonical, id: { not: userId } },
       select: { id: true },
