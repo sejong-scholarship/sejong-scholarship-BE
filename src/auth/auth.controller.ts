@@ -31,9 +31,15 @@ import {
   setRefreshCookie,
 } from './refresh-cookie.js';
 
-const ACCEPTED: AcceptedDto = {
-  message: '요청을 받았습니다. 메일함을 확인해 주세요',
-};
+// 계정 상태와 무관하게 서버 설정만으로 정해진다 (계정 존재를 드러내지 않음)
+function accepted(verificationRequired: boolean): AcceptedDto {
+  return {
+    message: verificationRequired
+      ? '요청을 받았습니다. 메일함을 확인해 주세요'
+      : '요청을 처리했습니다',
+    verificationRequired,
+  };
+}
 
 @ApiTags('auth')
 @Controller('auth')
@@ -57,7 +63,7 @@ export class AuthController {
   })
   async signup(@Body() dto: SignupDto, @Req() req: Request): Promise<AcceptedDto> {
     await this.auth.signup(dto.email, dto.password, clientIp(req));
-    return ACCEPTED;
+    return accepted(this.config.get('EMAIL_VERIFICATION_ENABLED', { infer: true }));
   }
 
   @Post('verify-email')
@@ -82,7 +88,7 @@ export class AuthController {
   })
   async resend(@Body() dto: ResendVerificationDto, @Req() req: Request): Promise<AcceptedDto> {
     await this.auth.resendVerification(dto.email, clientIp(req));
-    return ACCEPTED;
+    return accepted(this.config.get('EMAIL_VERIFICATION_ENABLED', { infer: true }));
   }
 
   @Post('login')

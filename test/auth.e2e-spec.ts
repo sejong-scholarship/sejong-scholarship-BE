@@ -28,7 +28,7 @@ describe('Auth (e2e)', () => {
   describe('가입 AUTH-1', () => {
     it('허용 도메인이면 202, 이메일은 소문자로 저장되고 인증 메일이 간다', async () => {
       const res = await signup('Student@SJU.ac.kr').expect(202);
-      expect(res.body).toEqual({ message: expect.any(String) });
+      expect(res.body).toEqual({ message: expect.any(String), verificationRequired: true });
       const user = await ctx.prisma.user.findUniqueOrThrow({
         where: { email: EMAIL },
       });

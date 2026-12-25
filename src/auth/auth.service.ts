@@ -78,6 +78,10 @@ export class AuthService {
       await this.padWork(2);
       return;
     }
+    if (!this.config.get('EMAIL_VERIFICATION_ENABLED', { infer: true })) {
+      await this.signupWithoutMail(email, passwordHash);
+      return;
+    }
     let user = existing;
     if (!user) {
       try {
@@ -94,6 +98,22 @@ export class AuthService {
     }
     // 이 요청의 비밀번호 해시는 이 요청의 인증 링크에만 묶인다. 예전 링크(선점자 요청)는 무효화.
     await this.sendVerification(user, passwordHash, true);
+  }
+
+  // 메일 인증을 끈 동안의 가입: 메일 소유를 확인하지 않고 바로 쓸 수 있는 계정으로 만든다.
+  // 확인되지 않은 주소이므로 @sju.ac.kr이어도 자동 재학생 인증은 하지 않는다.
+  private async signupWithoutMail(email: string, passwordHash: string): Promise<void> {
+    const emailVerifiedAt = this.clock.now();
+    // 미인증으로 남아 있던 계정이면 이번 요청의 비밀번호로 연다. 그사이 인증된 계정은 건드리지 않는다.
+    const { count } = await this.prisma.user.updateMany({
+      where: { email, emailVerifiedAt: null, deletedAt: null },
+      data: { passwordHash, emailVerifiedAt },
+    });
+    if (count > 0) return;
+    await this.prisma.user.createMany({
+      data: [{ email, passwordHash, emailVerifiedAt }],
+      skipDuplicates: true, // 동시 가입
+    });
   }
 
   // AUTH-2. 없음·만료·사용됨을 구분하지 않는다.
@@ -176,6 +196,7 @@ export class AuthService {
   async resendVerification(rawEmail: string, ip: string): Promise<void> {
     const email = normalizeEmail(rawEmail);
     this.limitMail(email, ip);
+    if (!this.config.get('EMAIL_VERIFICATION_ENABLED', { infer: true })) return; // 다시 가입하면 바로 열린다
     const user = await this.prisma.user.findFirst({
       where: { email, emailVerifiedAt: null, deletedAt: null },
     });
