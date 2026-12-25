@@ -27,6 +27,8 @@
 - 마감 캘린더(`src/calendar`, CAL-1 `POST /me/calendar.ics`, PRD-007): `ics.ts`는 RFC 5545 순수 함수(외부 라이브러리 없음, `ical.js`는 테스트의 파싱 검증 devDependency만). 날짜만 → 종일(DTEND 다음날), 시각 → UTC `Z`(오프셋 없으면 KST), `end` 없는 단계 생략, VALARM은 `is_deadline` 단계만(3일 전·당일 09:00 KST 절대 시각, 시각 포함 마감이 09:00 이하면 당일 알림은 1시간 전), UID 단계 순서 무관(`{공고id}-deadline@…` / `{공고id}-step-{단계명 SHA-1 8자}@…`), SEQUENCE=구조화 버전, 시각 일정은 DTEND 없음. 게시 공고만(select 최소), 나머지는 `X-Skipped-Count`. CORS `exposedHeaders`에 두 헤더 추가.
 - `@nestjs/observe`(외부 관측 서비스)는 쓰지 않는다. `nest` 생성기가 다시 넣으면 지운다.
 
+- 배포는 `deploy/`(OCI 서버의 Docker Compose, `deploy/README.md`). 마이그레이션에 쓰므로 `prisma`는 dependencies에 둔다. 새 필수 env는 `deploy/compose.yml`과 `deploy/.env.example`에도 넣는다.
+
 ## 명령
 
 | 할 일 | 명령 |
