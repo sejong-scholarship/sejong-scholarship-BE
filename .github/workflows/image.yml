@@ -19,8 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
-      # PR에서는 빌드만 확인하고 올리지 않는다
-      - if: github.event_name != 'pull_request'
+      # 배포 이미지는 main에서만 올린다. 그 밖에는 빌드만 확인한다
+      - if: github.ref == 'refs/heads/main'
         env:
           TOKEN: ${{ github.token }}
         run: |

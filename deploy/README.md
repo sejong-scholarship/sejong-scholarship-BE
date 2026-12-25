@@ -7,7 +7,7 @@
 
 ## 처음 한 번
 
-1. **이미지:** GitHub Actions의 `Image`를 실행한다. main에 머지하면 자동으로 돈다. 처음 올라간 패키지는 비공개일 수 있으니 GitHub 패키지 설정에서 공개로 바꾸거나 서버에서 `docker login ghcr.io`를 한다.
+1. **이미지:** 배포 기준은 `main`이다. `develop` → `main` PR을 머지하면 GitHub Actions의 `Image`가 이미지를 올린다. 처음 올라간 패키지는 비공개일 수 있으니 GitHub 패키지 설정에서 공개로 바꾸거나 서버에서 `docker login ghcr.io`를 한다.
 2. **방화벽:** OCI 보안 목록의 수신 규칙에 TCP 80, 443을 연다. 22는 본인 IP만 허용한다. 공인 IP는 예약된 IP로 바꾼다.
 3. **파일:** 이 폴더를 서버로 복사하고 `.env`를 채운다.
    ```bash
@@ -16,7 +16,7 @@
    cd sejong && cp .env.example .env && chmod 600 .env && nano .env
    ```
 4. **실행:** `./deploy.sh`
-5. **Vercel:** FR 레포를 연결하고 Production 환경변수 `BE_ORIGIN`(`https://<DOMAIN>`)과 `ORIGIN_SECRET`(서버 `.env`와 같은 값)을 넣어 배포한다. 정해진 화면 주소를 서버 `.env`의 `FR_ORIGIN`에 적고 `./deploy.sh`를 다시 실행한다.
+5. **Vercel:** FR 레포를 연결하고 Production Branch가 `main`인지 확인한다. Production 환경변수 `BE_ORIGIN`(`https://<DOMAIN>`)과 `ORIGIN_SECRET`(서버 `.env`와 같은 값)을 넣어 배포한다. 정해진 화면 주소를 서버 `.env`의 `FR_ORIGIN`에 적고 `./deploy.sh`를 다시 실행한다.
 6. **백업:** 매일 04:00(KST) 실행을 등록한다. 서버 시간대가 UTC라 19시다.
    ```bash
    (crontab -l 2>/dev/null; echo '0 19 * * * $HOME/sejong/backup.sh >> $HOME/sejong/backups/backup.log 2>&1') | crontab -
