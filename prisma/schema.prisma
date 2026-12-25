@@ -1,0 +1,279 @@
+// Prisma 6 기본 방식 (prisma-client-js, .env 자동 로드). Prisma 7 방식(prisma.config.ts, 새 generator)은 쓰지 않는다.
+// 테이블 정의 원본: sejong-scholarship-docs/tech/erd/tables.md (ADR-004: 모든 테이블은 이 스키마로만 만든다)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CollectionRunTrigger {
+  manual
+  schedule
+
+  @@map("collection_run_trigger")
+}
+
+enum CollectionRunStatus {
+  queued
+  running
+  succeeded
+  failed
+  cancelled
+
+  @@map("collection_run_status")
+}
+
+/// 수집 실행 대기열 (ADR-010). BE가 요청·취소 요청, pipeline 워커가 실행·결과 기록.
+/// 같은 source에 queued·running은 최대 1개 — 마이그레이션 SQL의 부분 고유 인덱스로 보장.
+model CollectionRun {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source          String
+  trigger         CollectionRunTrigger
+  requestedBy     String?              @map("requested_by")
+  status          CollectionRunStatus  @default(queued)
+  options         Json                 @default("{}")
+  cancelRequested Boolean              @default(false) @map("cancel_requested")
+  requestedAt     DateTime             @default(now()) @map("requested_at") @db.Timestamptz(6)
+  startedAt       DateTime?            @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime?            @map("finished_at") @db.Timestamptz(6)
+  heartbeatAt     DateTime?            @map("heartbeat_at") @db.Timestamptz(6)
+  workerId        String?              @map("worker_id")
+  progress        Json?
+  result          Json?
+  error           String?
+
+  @@index([source, status])
+  @@index([requestedAt(sort: Desc)])
+  @@map("collection_runs")
+}
+
+enum StructuringRunStatus {
+  estimating
+  awaiting_approval
+  queued
+  running
+  succeeded
+  failed
+  cancelled
+
+  @@map("structuring_run_status")
+}
+
+/// LLM 구조화 실행 (ADR-012). BE가 요청·승인·취소 요청, pipeline 워커가 비용 계산·실행·결과 기록.
+/// 진행 중(estimating·awaiting_approval·queued·running)은 전체에서 1개 — 마이그레이션 SQL의 부분 고유 인덱스 `structuring_runs_single_active`로 보장.
+model StructuringRun {
+  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trigger         CollectionRunTrigger   @default(manual)
+  requestedBy     String?                @map("requested_by")
+  status          StructuringRunStatus   @default(estimating)
+  options         Json                   @default("{}")
+  estimate        Json?
+  estimatedAt     DateTime?              @map("estimated_at") @db.Timestamptz(6)
+  approvedBy      String?                @map("approved_by")
+  approvedAt      DateTime?              @map("approved_at") @db.Timestamptz(6)
+  cancelRequested Boolean                @default(false) @map("cancel_requested")
+  requestedAt     DateTime               @default(now()) @map("requested_at") @db.Timestamptz(6)
+  startedAt       DateTime?              @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime?              @map("finished_at") @db.Timestamptz(6)
+  heartbeatAt     DateTime?              @map("heartbeat_at") @db.Timestamptz(6)
+  workerId        String?                @map("worker_id")
+  progress        Json?
+  result          Json?
+  error           String?
+
+  @@index([requestedAt(sort: Desc)])
+  @@map("structuring_runs")
+}
+
+/// 수집·구조화 실행 로그 (줄 단위). run_id는 두 테이블 공용이라 FK 없음. 실행당 최대 5,000줄(워커가 지킨다).
+/// run_kind·level CHECK 제약은 마이그레이션 SQL에만 있다.
+model RunLog {
+  id      BigInt   @id @default(autoincrement())
+  runKind String   @map("run_kind")
+  runId   String   @map("run_id") @db.Uuid
+  seq     Int
+  at      DateTime @default(now()) @db.Timestamptz(6)
+  level   String
+  message String
+
+  @@unique([runKind, runId, seq])
+  @@map("run_logs")
+}
+
+/// 자동 실행 시각 (Asia/Seoul HH:MM). BE가 조회·수정, pipeline 워커가 읽어 schedule 요청을 넣는다.
+model CollectionSchedule {
+  source         String    @id
+  enabled        Boolean   @default(false)
+  times          String[]  @default(["07:00", "19:00"])
+  options        Json      @default("{\"maxPages\":1,\"onlyNew\":true}")
+  lastEnqueuedAt DateTime? @map("last_enqueued_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("collection_schedules")
+}
+
+enum NoticeType {
+  application
+  result
+  payment
+  other
+
+  @@map("notice_type")
+}
+
+enum NoticeStatus {
+  collected
+  structured
+  failed
+  published
+  hidden
+
+  @@map("notice_status")
+}
+
+enum StructuredBy {
+  llm
+  admin
+
+  @@map("structured_by")
+}
+
+/// 수집·수동 등록 공고 원문. pipeline이 (source, source_id)로 upsert, BE는 관리자 등록·상태 변경·조회.
+model Notice {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source          String
+  sourceId        String       @map("source_id")
+  url             String?
+  title           String
+  organization    String?
+  postedAt        DateTime?    @map("posted_at") @db.Timestamptz(6)
+  noticeType      NoticeType   @map("notice_type")
+  bodyText        String       @map("body_text")
+  attachments     Json         @default("[]")
+  contentHash     String       @map("content_hash")
+  status          NoticeStatus @default(collected)
+  statusReason    String?      @map("status_reason")
+  needsReview     Boolean      @default(false) @map("needs_review")
+  currentRecordId String?      @map("current_record_id") @db.Uuid
+  firstSeenAt     DateTime     @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  fetchedAt       DateTime     @map("fetched_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  currentRecord ScholarshipRecord?  @relation("CurrentRecord", fields: [currentRecordId], references: [id])
+  records       ScholarshipRecord[] @relation("NoticeRecords")
+
+  @@unique([source, sourceId])
+  @@index([status])
+  @@index([postedAt(sort: Desc)])
+  @@map("notices")
+}
+
+/// 구조화 결과 버전. record는 자격요건 스키마 v1 레코드 전체 (근거 포함).
+model ScholarshipRecord {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  noticeId     String       @map("notice_id") @db.Uuid
+  version      Int
+  record       Json
+  structuredBy StructuredBy @map("structured_by")
+  model        String?
+  createdBy    String?      @map("created_by")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  notice     Notice   @relation("NoticeRecords", fields: [noticeId], references: [id])
+  currentFor Notice[] @relation("CurrentRecord")
+
+  @@unique([noticeId, version])
+  /// notices (current_record_id, id) 복합 FK의 대상 (마이그레이션 SQL에 직접 작성, 아래 참고)
+  @@unique([id, noticeId])
+  @@map("scholarship_records")
+}
+
+enum StudentVerificationMethod {
+  portal
+  sju_email
+
+  @@map("student_verification_method")
+}
+
+enum EmailVerificationPurpose {
+  signup
+  student_email
+
+  @@map("email_verification_purpose")
+}
+
+/// 학생 계정 (ADR-007). email은 소문자로 저장.
+model User {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  /// 재학생 인증 (PRD-008). 포털 인증이면 학번의 HMAC-SHA256만 저장 (학번 원문·이름·연락처는 저장하지 않음).
+  studentVerifiedAt         DateTime?                  @map("student_verified_at") @db.Timestamptz(6)
+  studentVerificationMethod StudentVerificationMethod? @map("student_verification_method")
+  studentIdHash             String?                    @unique @map("student_id_hash")
+  sjuEmail                  String?                    @unique @map("sju_email")
+
+  emailVerifications EmailVerification[]
+  refreshTokens      RefreshToken[]
+  profile            Profile?
+
+  @@map("users")
+}
+
+model EmailVerification {
+  id           String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String                   @map("user_id") @db.Uuid
+  tokenHash    String                   @unique @map("token_hash")
+  expiresAt    DateTime                 @map("expires_at") @db.Timestamptz(6)
+  usedAt       DateTime?                @map("used_at") @db.Timestamptz(6)
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// 이 가입 요청의 비밀번호 argon2 해시. 인증 시 users.password_hash로 적용 (미인증 계정 선점 방지). 옛 행은 null.
+  passwordHash String?                  @map("password_hash")
+  /// signup: 가입 메일 확인(AUTH-2), student_email: 학교 메일 재학생 인증(STU-3)
+  purpose      EmailVerificationPurpose @default(signup)
+  /// student_email 토큰이 인증할 @sju.ac.kr 주소 (소문자)
+  targetEmail  String?                  @map("target_email")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verifications")
+}
+
+model RefreshToken {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  familyId   String    @map("family_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  /// 회전으로 교체된 시각. 교체 직후 짧은 시간 안의 재사용은 동시 요청으로 본다 (revoked_at은 교체 때도 같이 기록).
+  replacedAt DateTime? @map("replaced_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+/// 프로필 서버 저장분 (client_only 제외).
+model Profile {
+  userId    String   @id @map("user_id") @db.Uuid
+  data      Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}

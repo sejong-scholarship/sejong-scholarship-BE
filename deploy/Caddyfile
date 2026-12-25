@@ -1,0 +1,21 @@
+# HTTPS 인증서는 Caddy가 자동으로 받고 갱신한다 (80, 443이 열려 있어야 함).
+{$DOMAIN} {
+	# Vercel이 붙이는 비밀 헤더가 있는 요청만 BE로 보낸다. 주소를 알아낸 사람이
+	# 직접 접속해 X-Real-Ip를 꾸며 요청 제한을 피하는 것을 막는다.
+	@vercel header X-Origin-Secret {$ORIGIN_SECRET}
+	handle @vercel {
+		reverse_proxy be:4000 {
+			header_up -X-Origin-Secret
+			header_up X-Forwarded-For {http.request.header.X-Real-Ip}
+		}
+	}
+
+	# 상태 확인은 직접 접속도 허용
+	handle /health {
+		reverse_proxy be:4000
+	}
+
+	handle {
+		respond 403
+	}
+}
