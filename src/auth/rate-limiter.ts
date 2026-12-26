@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ApiException } from '../common/api-exception.js';
+import { rateLimited } from '../common/api-exception.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 
 export interface RateRule {
@@ -12,6 +12,17 @@ export interface RateRule {
 // 가입·재발송: 이메일당 1분 1회, IP당 10분 10회. 로그인: 이메일+IP당 10분 10회 (auth.md).
 export const MAIL_EMAIL_RULE: RateRule = { limit: 1, windowMs: 60_000 };
 export const MAIL_IP_RULE: RateRule = { limit: 10, windowMs: 600_000 };
+// 인증 메일(가입·재발송·학교 메일 합산): IP당 24시간 50회, 전체 24시간 400회 (mail-quota.ts)
+export const MAIL_IP_DAILY_RULE: RateRule = { limit: 50, windowMs: 86_400_000 };
+export const MAIL_GLOBAL_DAILY_RULE: RateRule = {
+  limit: 400,
+  windowMs: 86_400_000,
+};
+// 메일 인증 확인(AUTH-2)의 비밀번호 대입 방어: 토큰당 10분 10회, IP당 10분 50회
+export const VERIFY_TOKEN_RULE: RateRule = { limit: 10, windowMs: 600_000 };
+export const VERIFY_IP_RULE: RateRule = { limit: 50, windowMs: 600_000 };
+// 맞춤 판정(JDG-1·2 합산): 사용자당 1분 60회
+export const JUDGMENT_RULE: RateRule = { limit: 60, windowMs: 60_000 };
 export const LOGIN_RULE: RateRule = { limit: 10, windowMs: 600_000 };
 // 로그인: IP 단독 (이메일을 바꿔 가며 시도하는 공격 방어), 탈퇴 비밀번호 확인: 사용자당
 export const LOGIN_IP_RULE: RateRule = { limit: 50, windowMs: 600_000 };
@@ -49,11 +60,7 @@ export class RateLimiter {
     }));
     if (recent.some((c) => c.times.length >= c.rule.limit)) {
       for (const c of recent) this.store(c.key, c.times);
-      throw new ApiException(
-        429,
-        'RATE_LIMITED',
-        '요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요',
-      );
+      throw rateLimited();
     }
     for (const c of recent) this.store(c.key, [...c.times, now]);
     if (this.hits.size > 10_000) this.prune(now);

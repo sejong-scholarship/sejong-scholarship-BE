@@ -27,6 +27,7 @@ describe('Scholarships (e2e)', () => {
     await ctx.prisma.notice.updateMany({ data: { currentRecordId: null } });
     await ctx.prisma.scholarshipRecord.deleteMany();
     await ctx.prisma.notice.deleteMany();
+    ctx.published.invalidate(); // 관리자 API를 거치지 않고 DB를 직접 바꾼다
   });
   afterAll(async () => {
     await ctx.prisma.notice.updateMany({ data: { currentRecordId: null } });

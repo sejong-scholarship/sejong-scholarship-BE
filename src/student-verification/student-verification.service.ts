@@ -6,11 +6,8 @@ import {
   normalizeEmail,
   normalizeSjuEmail,
 } from '../auth/email.js';
-import {
-  MAIL_EMAIL_RULE,
-  MAIL_IP_RULE,
-  RateLimiter,
-} from '../auth/rate-limiter.js';
+import { MailQuota } from '../auth/mail-quota.js';
+import { MAIL_EMAIL_RULE } from '../auth/rate-limiter.js';
 import { generateToken, hashToken } from '../auth/tokens.js';
 import { ApiException } from '../common/api-exception.js';
 import { CLOCK, type Clock } from '../common/clock.js';
@@ -39,7 +36,7 @@ export class StudentVerificationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
-    private readonly limiter: RateLimiter,
+    private readonly mailQuota: MailQuota,
     private readonly portalGuard: PortalGuard,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(MAIL_SENDER) private readonly mail: MailSender,
@@ -147,10 +144,10 @@ export class StudentVerificationService {
         'sjuEmail은 @sju.ac.kr 주소여야 합니다',
       );
     }
-    this.limiter.consume([
+    // IP당(10분·24시간)·전체 상한은 가입·재발송 메일과 합산한다
+    this.mailQuota.consume(ip, [
       { key: `stu:mail:user:${userId}`, rule: MAIL_EMAIL_RULE },
       { key: `stu:mail:email:${canonical}`, rule: MAIL_EMAIL_RULE },
-      { key: `stu:mail:ip:${ip}`, rule: MAIL_IP_RULE },
     ]);
     if (!this.config.get('EMAIL_VERIFICATION_ENABLED', { infer: true })) {
       // 메일 인증을 끈 동안: 바로 통과. 소유를 확인하지 않은 주소라 sju_email에는 저장하지 않는다
@@ -193,7 +190,9 @@ export class StudentVerificationService {
     const link = `${origin}/verify-student-email?token=${encodeURIComponent(token)}`;
     void (async () => {
       try {
-        await this.mail.sendVerification(email, link);
+        await this.mail.sendVerification(email, link, {
+          passwordRequired: false,
+        });
       } catch (e) {
         this.logger.error(
           `학교 메일 인증 발송 실패: ${e instanceof Error ? e.message : String(e)}`,

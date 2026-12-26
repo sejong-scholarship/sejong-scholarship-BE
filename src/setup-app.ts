@@ -6,6 +6,7 @@ import type { Env } from './config/env.validation.js';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ADMIN_SECURITY } from './admin/admin-security.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
+import { IpRateLimit } from './common/ip-rate-limit.js';
 import {
   DocumentBuilder,
   type OpenAPIObject,
@@ -49,6 +50,9 @@ export function configureApp(app: INestApplication): void {
     }
     next();
   });
+  // 전체 API의 IP당 요청 제한. 본문 파싱(app.init에서 등록)·가드보다 앞에서 거절한다.
+  // CORS·no-store 뒤라 429에도 그 헤더가 붙는다.
+  app.use(app.get(IpRateLimit).middleware);
   // 목록 판정처럼 큰 JSON 응답을 gzip 으로 줄인다 (1KB 이상, Accept-Encoding 협상)
   app.use(compression());
   app.use(cookieParser());

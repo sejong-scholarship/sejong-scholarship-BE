@@ -7,6 +7,7 @@ import {
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { CurrentUser, type AuthUser } from '../auth/current-user.js';
@@ -26,6 +27,10 @@ import { JudgmentsService } from './judgments.service.js';
 @ApiForbiddenResponse({
   type: ErrorResponseDto,
   description: 'STUDENT_NOT_VERIFIED (재학생 인증 전)',
+})
+@ApiTooManyRequestsResponse({
+  type: ErrorResponseDto,
+  description: 'RATE_LIMITED (JDG-1·2 합산 사용자당 1분 60회)',
 })
 @UseGuards(JwtAuthGuard, StudentVerifiedGuard)
 @Controller('me/judgments')
