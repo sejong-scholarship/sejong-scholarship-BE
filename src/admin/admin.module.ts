@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CLOCK, systemClock } from '../common/clock.js';
+import { PublishedModule } from '../published/published.module.js';
 import { AdminAuthController } from './auth/admin-auth.controller.js';
 import { AdminAuthGuard, AdminEnabledGuard } from './auth/admin-auth.guard.js';
 import { AdminAuthService } from './auth/admin-auth.service.js';
@@ -15,6 +16,7 @@ import { CollectionSchedulesService } from './collection-schedules/collection-sc
 
 // 관리자 API (/admin/*). 로그인(/admin/auth/login)을 뺀 모두 AdminAuthGuard(관리자 JWT) 뒤에 있다 (ADR-007).
 @Module({
+  imports: [PublishedModule],
   controllers: [
     AdminAuthController,
     CollectionRunsController,

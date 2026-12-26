@@ -105,15 +105,19 @@ describe('Auth (e2e)', () => {
 
     it('링크로 인증하면 204, 이후 로그인 가능', async () => {
       await signup().expect(202);
-      await ctx.api().post('/auth/verify-email').send({ token: ctx.mails[0].token }).expect(204);
+      await ctx.api().post('/auth/verify-email').send({ token: ctx.mails[0].token, password: PASSWORD }).expect(204);
       await ctx.api().post('/auth/login').send({ email: EMAIL, password: PASSWORD }).expect(200);
     });
 
     it('한 번 쓴 링크는 다시 못 쓴다 (400 TOKEN_INVALID)', async () => {
       await signup().expect(202);
       const { token } = ctx.mails[0];
-      await ctx.api().post('/auth/verify-email').send({ token }).expect(204);
-      const res = await ctx.api().post('/auth/verify-email').send({ token }).expect(400);
+      await ctx.api().post('/auth/verify-email').send({ token, password: PASSWORD }).expect(204);
+      const res = await ctx
+        .api()
+        .post('/auth/verify-email')
+        .send({ token, password: PASSWORD })
+        .expect(400);
       expect(res.body.code).toBe('TOKEN_INVALID');
     });
 
@@ -125,7 +129,7 @@ describe('Auth (e2e)', () => {
       const res = await ctx
         .api()
         .post('/auth/verify-email')
-        .send({ token: ctx.mails[0].token })
+        .send({ token: ctx.mails[0].token, password: PASSWORD })
         .expect(400);
       expect(res.body.code).toBe('TOKEN_INVALID');
       const user = await ctx.prisma.user.findUniqueOrThrow({
@@ -135,7 +139,11 @@ describe('Auth (e2e)', () => {
     });
 
     it('모르는 토큰도 같은 400 TOKEN_INVALID', async () => {
-      const res = await ctx.api().post('/auth/verify-email').send({ token: 'nope' }).expect(400);
+      const res = await ctx
+        .api()
+        .post('/auth/verify-email')
+        .send({ token: 'nope', password: PASSWORD })
+        .expect(400);
       expect(res.body.code).toBe('TOKEN_INVALID');
     });
 

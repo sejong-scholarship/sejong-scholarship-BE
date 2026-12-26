@@ -250,7 +250,7 @@ describe('Judgments (e2e)', () => {
     expect(detail.body.unparsed).toHaveLength(1);
   });
 
-  it('판정은 필요한 컬럼(id, title, record)만 읽는다', async () => {
+  it('판정 목록은 공고 목록과 같은 캐시 컬럼만 읽는다 (본문·첨부 제외)', async () => {
     const token = await login('select@sju.ac.kr', profile());
     await seed({ name: 'A' });
     const spy = vi.spyOn(ctx.prisma.notice, 'findMany');
@@ -258,7 +258,9 @@ describe('Judgments (e2e)', () => {
     const args = spy.mock.calls[0][0] as { select?: Record<string, unknown>; include?: unknown };
     spy.mockRestore();
     expect(args.include).toBeUndefined();
-    expect(Object.keys(args.select ?? {}).sort()).toEqual(['currentRecord', 'id', 'title']);
+    expect(Object.keys(args.select ?? {}).sort()).toEqual(
+      ['currentRecord', 'id', 'organization', 'postedAt', 'title', 'url'].sort(),
+    );
   });
 
   describe('중복수혜', () => {

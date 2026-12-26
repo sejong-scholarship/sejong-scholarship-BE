@@ -14,6 +14,7 @@ export type ErrorCode =
   | 'PROFILE_NOT_FOUND'
   | 'NO_RECORD'
   | 'TOKEN_INVALID'
+  | 'PASSWORD_MISMATCH'
   | 'FILE_REJECTED'
   | 'SENSITIVE_FIELD_REJECTED'
   | 'INVALID_CREDENTIALS'
@@ -48,4 +49,12 @@ export class ApiException extends HttpException {
       cause === undefined ? undefined : { cause },
     );
   }
+}
+
+export function rateLimited(): ApiException {
+  return new ApiException(
+    429,
+    'RATE_LIMITED',
+    '요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요',
+  );
 }

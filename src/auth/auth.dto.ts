@@ -29,6 +29,11 @@ export class VerifyEmailDto {
   @IsString()
   @MaxLength(200)
   token: string;
+
+  @ApiProperty({ description: '가입할 때 정한 비밀번호' })
+  @IsString()
+  @MaxLength(200)
+  password: string;
 }
 
 export class ResendVerificationDto {

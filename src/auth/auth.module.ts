@@ -2,11 +2,13 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { CLOCK, systemClock } from '../common/clock.js';
+import { IpRateLimit } from '../common/ip-rate-limit.js';
 import type { Env } from '../config/env.validation.js';
 import { MailModule } from '../mail/mail.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { MailQuota } from './mail-quota.js';
 import { StudentVerifiedGuard } from './student-verified.guard.js';
 import { RateLimiter } from './rate-limiter.js';
 
@@ -26,10 +28,19 @@ import { RateLimiter } from './rate-limiter.js';
   providers: [
     AuthService,
     RateLimiter,
+    MailQuota,
+    IpRateLimit,
     JwtAuthGuard,
     StudentVerifiedGuard,
     { provide: CLOCK, useValue: systemClock },
   ],
-  exports: [JwtAuthGuard, StudentVerifiedGuard, JwtModule, RateLimiter, CLOCK],
+  exports: [
+    JwtAuthGuard,
+    StudentVerifiedGuard,
+    JwtModule,
+    RateLimiter,
+    MailQuota,
+    CLOCK,
+  ],
 })
 export class AuthModule {}

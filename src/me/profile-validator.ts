@@ -48,6 +48,27 @@ function describe(e: ErrorObject): string {
   return `${where} ${e.message ?? 'invalid'}`;
 }
 
+// 저장 상한. 판정이 공고마다 프로필을 훑으므로 목록 길이를 제한한다.
+const LIST_LIMITS = [
+  ['receipts', 30, '수혜 이력은'],
+  ['terms', 30, '학기 성적은'],
+  ['departments', 5, '학과는'],
+] as const;
+
+function checkListLimits(data: unknown): void {
+  const body = data as Record<string, unknown> | null | undefined;
+  for (const [key, max, subject] of LIST_LIMITS) {
+    const list = body?.[key];
+    if (Array.isArray(list) && list.length > max) {
+      throw new ApiException(
+        400,
+        'VALIDATION_FAILED',
+        `${subject} 최대 ${max}개까지 저장할 수 있습니다`,
+      );
+    }
+  }
+}
+
 /** 프로필 본문을 검사한다. 통과하면 그대로 돌려주고, 아니면 400 ApiException. */
 export function validateProfile(data: unknown): Record<string, unknown> {
   const sensitive = findSensitiveKey(data);
@@ -58,6 +79,7 @@ export function validateProfile(data: unknown): Record<string, unknown> {
       `서버로 보낼 수 없는 항목이 있습니다: ${sensitive} (브라우저에만 저장)`,
     );
   }
+  checkListLimits(data);
   if (!validate(data)) {
     throw new ApiException(
       400,

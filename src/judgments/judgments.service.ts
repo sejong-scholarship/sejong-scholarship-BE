@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { JUDGMENT_RULE, RateLimiter } from '../auth/rate-limiter.js';
 import { ApiException } from '../common/api-exception.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { isUuid } from '../common/pagination.js';
@@ -14,13 +15,12 @@ import {
   type RecordInput,
 } from '../matching/index.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  PUBLISHED,
+  PublishedNoticesCache,
+} from '../published/published-notices.cache.js';
 import type { JudgmentListDto } from './judgments.dto.js';
 
-// status = published 이고 current_record_id 가 있는 공고만 판정한다.
-const PUBLISHED = {
-  status: 'published',
-  currentRecordId: { not: null },
-} as const;
 // 판정에는 id 와 레코드 JSON 만 필요하다 (본문·첨부 텍스트는 읽지 않는다).
 const SELECT = {
   id: true,
@@ -36,16 +36,15 @@ export class JudgmentsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly published: PublishedNoticesCache,
+    private readonly limiter: RateLimiter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async list(userId: string): Promise<JudgmentListDto> {
+    this.limit(userId);
     const { profile, updatedAt } = await this.loadProfile(userId);
-    const rows = (await this.prisma.notice.findMany({
-      where: PUBLISHED,
-      select: SELECT,
-      orderBy: [{ postedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
-    })) as Row[];
+    const rows = await this.published.get();
     const now = this.clock.now();
     // 게시 공고 전체를 이미 읽었으므로 이미 받는 장학금 레코드는 그 맵에서 찾는다 (추가 쿼리 없음)
     const lookup = this.lookupOf(rows);
@@ -58,6 +57,7 @@ export class JudgmentsService {
   }
 
   async get(userId: string, scholarshipId: string): Promise<Judgment> {
+    this.limit(userId);
     const { profile } = await this.loadProfile(userId);
     const row = isUuid(scholarshipId)
       ? ((await this.prisma.notice.findFirst({
@@ -83,6 +83,10 @@ export class JudgmentsService {
           })) as Row[])
         : [];
     return this.judge(row, profile, this.clock.now(), this.lookupOf(existing));
+  }
+
+  private limit(userId: string): void {
+    this.limiter.consume([{ key: `jdg:user:${userId}`, rule: JUDGMENT_RULE }]);
   }
 
   private lookupOf(

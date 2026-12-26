@@ -9,13 +9,15 @@ import type { Env } from '../config/env.validation.js';
 import { MAIL_SENDER, type MailSender } from '../mail/mail-sender.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isSjuEmail, normalizeEmail, normalizeSjuEmail } from './email.js';
+import { MailQuota } from './mail-quota.js';
 import { hashPassword, passwordProblem, verifyPassword } from './password.js';
 import {
   LOGIN_IP_RULE,
   LOGIN_RULE,
   MAIL_EMAIL_RULE,
-  MAIL_IP_RULE,
   RateLimiter,
+  VERIFY_IP_RULE,
+  VERIFY_TOKEN_RULE,
 } from './rate-limiter.js';
 import { generateToken, hashToken } from './tokens.js';
 
@@ -59,6 +61,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService<Env, true>,
     private readonly limiter: RateLimiter,
+    private readonly mailQuota: MailQuota,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(MAIL_SENDER) private readonly mail: MailSender,
   ) {}
@@ -96,8 +99,9 @@ export class AuthService {
     } else {
       await this.padWork(1);
     }
-    // 이 요청의 비밀번호 해시는 이 요청의 인증 링크에만 묶인다. 예전 링크(선점자 요청)는 무효화.
-    await this.sendVerification(user, passwordHash, true);
+    // 이 요청의 비밀번호 해시는 이 요청의 인증 링크에만 묶인다. 링크를 열려면 그 비밀번호가 필요하므로
+    // 예전 링크는 그대로 둔다 (남이 같은 메일로 가입해도 먼저 가입한 사람의 링크·비밀번호가 유효하다).
+    await this.sendVerification(user, passwordHash);
   }
 
   // 메일 인증을 끈 동안의 가입: 메일 소유를 확인하지 않고 바로 쓸 수 있는 계정으로 만든다.
@@ -116,11 +120,17 @@ export class AuthService {
     });
   }
 
-  // AUTH-2. 없음·만료·사용됨을 구분하지 않는다.
-  async verifyEmail(token: string): Promise<void> {
+  // AUTH-2. 없음·만료·사용됨을 구분하지 않는다. 링크를 가진 것만으로는 안 되고 가입 때 정한 비밀번호가 필요하다.
+  async verifyEmail(token: string, password: string, ip: string): Promise<void> {
+    const tokenHash = hashToken(token);
+    // 해시 검증(argon2) 전에 소비
+    this.limiter.consume([
+      { key: `verify:token:${tokenHash}`, rule: VERIFY_TOKEN_RULE },
+      { key: `verify:ip:${ip}`, rule: VERIFY_IP_RULE },
+    ]);
     const now = this.clock.now();
     const row = await this.prisma.emailVerification.findUnique({
-      where: { tokenHash: hashToken(token) },
+      where: { tokenHash },
       include: { user: true },
     });
     if (
@@ -132,24 +142,35 @@ export class AuthService {
     ) {
       throw tokenInvalid();
     }
-    const verified = await this.prisma.$transaction(async (tx) => {
+    // 옛 행은 토큰에 해시가 없어 계정의 해시와 비교한다
+    const passwordHash = row.passwordHash ?? row.user.passwordHash;
+    if (!(await verifyPassword(passwordHash, password))) {
+      // 토큰은 소모하지 않는다
+      throw new ApiException(
+        400,
+        'PASSWORD_MISMATCH',
+        '가입할 때 정한 비밀번호와 다릅니다',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // 계정 행을 먼저 잠가 같은 계정의 링크 여러 개가 동시에 와도 차례로 처리한다 (교착 방지)
+      const account = await tx.user.updateMany({
+        where: { id: row.userId, emailVerifiedAt: null, deletedAt: null },
+        data: { emailVerifiedAt: now, passwordHash },
+      });
       // 조건부 갱신으로 동시에 두 번 눌러도 한 번만 성공
-      const { count } = await tx.emailVerification.updateMany({
+      const used = await tx.emailVerification.updateMany({
         where: { id: row.id, usedAt: null },
         data: { usedAt: now },
       });
-      if (count !== 1) throw tokenInvalid();
-      const updated = await tx.user.updateMany({
-        where: { id: row.userId, emailVerifiedAt: null },
-        // 가입 요청 때 받은 비밀번호를 이 시점에 적용 (옛 행은 null → 그대로)
-        data: {
-          emailVerifiedAt: now,
-          ...(row.passwordHash ? { passwordHash: row.passwordHash } : {}),
-        },
+      // 이미 인증된 계정에 남은 링크는 사용된 것으로 본다
+      if (account.count !== 1 || used.count !== 1) throw tokenInvalid();
+      await tx.emailVerification.updateMany({
+        where: { userId: row.userId, usedAt: null, purpose: 'signup' },
+        data: { usedAt: now },
       });
-      return updated.count === 1;
     });
-    if (verified) await this.autoVerifySjuEmail(row.userId, row.user.email, now);
+    await this.autoVerifySjuEmail(row.userId, row.user.email, now);
   }
 
   // 가입 메일이 @sju.ac.kr이고 방금 메일 인증을 마쳤다면 재학생 인증(sju_email)도 함께 한다 (PRD-008).
@@ -206,7 +227,7 @@ export class AuthService {
         where: { userId: user.id, purpose: 'signup' },
         orderBy: { createdAt: 'desc' },
       });
-      await this.sendVerification(user, latest?.passwordHash ?? null, false);
+      await this.sendVerification(user, latest?.passwordHash ?? null);
     } else {
       // 없는 계정도 같은 종류의 작업을 한다 (토큰 생성·해시, 조회, 쓰기 자리)
       hashToken(generateToken());
@@ -286,9 +307,8 @@ export class AuthService {
   }
 
   private limitMail(email: string, ip: string): void {
-    this.limiter.consume([
+    this.mailQuota.consume(ip, [
       { key: `mail:email:${email}`, rule: MAIL_EMAIL_RULE },
-      { key: `mail:ip:${ip}`, rule: MAIL_IP_RULE },
     ]);
   }
 
@@ -296,16 +316,9 @@ export class AuthService {
   private async sendVerification(
     user: User,
     passwordHash: string | null,
-    supersedeOlder: boolean,
   ): Promise<void> {
     const token = generateToken();
     const now = this.clock.now();
-    if (supersedeOlder) {
-      await this.prisma.emailVerification.updateMany({
-        where: { userId: user.id, usedAt: null, purpose: 'signup' },
-        data: { usedAt: now },
-      });
-    }
     await this.prisma.emailVerification.create({
       data: {
         userId: user.id,
@@ -318,7 +331,9 @@ export class AuthService {
     const link = `${origin}/verify-email?token=${encodeURIComponent(token)}`;
     void (async () => {
       try {
-        await this.mail.sendVerification(user.email, link);
+        await this.mail.sendVerification(user.email, link, {
+          passwordRequired: true,
+        });
       } catch (e) {
         // 링크·토큰은 로그에 남기지 않는다
         this.logger.error(`인증 메일 발송 실패: ${e instanceof Error ? e.message : String(e)}`);
