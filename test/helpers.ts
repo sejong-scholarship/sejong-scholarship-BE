@@ -4,6 +4,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { CLOCK } from '../src/common/clock.js';
+import { IpRateLimit } from '../src/common/ip-rate-limit.js';
+import { PublishedNoticesCache } from '../src/published/published-notices.cache.js';
 import { RateLimiter } from '../src/auth/rate-limiter.js';
 import { MAIL_SENDER, type MailSender } from '../src/mail/mail-sender.js';
 import {
@@ -53,6 +55,9 @@ export interface TestContext {
   app: INestApplication<App>;
   prisma: PrismaService;
   limiter: RateLimiter;
+  ipLimit: IpRateLimit;
+  /** 테스트가 DB를 직접 바꾼 뒤에는 invalidate (관리자 API를 거치지 않으므로) */
+  published: PublishedNoticesCache;
   guard: PortalGuard;
   mails: SentMail[];
   /** 시계를 앞으로 돌린다 (ms). 앱 전체가 쓰는 CLOCK이 이 값만큼 앞선다. */
@@ -97,6 +102,8 @@ export async function createTestApp(): Promise<TestContext> {
     app,
     prisma: app.get(PrismaService),
     limiter: app.get(RateLimiter),
+    ipLimit: app.get(IpRateLimit),
+    published: app.get(PublishedNoticesCache, { strict: false }),
     guard: app.get(PortalGuard),
     mails,
     clock,
@@ -123,7 +130,7 @@ export async function registerAndLogin(
   await ctx
     .api()
     .post('/auth/verify-email')
-    .send({ token: mail.token })
+    .send({ token: mail.token, password })
     .expect(204);
   const res = await ctx
     .api()
@@ -177,6 +184,8 @@ export async function cleanUsers(ctx: TestContext): Promise<void> {
   ctx.mailDelay.ms = 0;
   ctx.mailDelay.fail = false;
   ctx.limiter.reset();
+  ctx.ipLimit.reset();
+  ctx.published.invalidate();
   ctx.guard.reset();
   ctx.portal.reset();
 }

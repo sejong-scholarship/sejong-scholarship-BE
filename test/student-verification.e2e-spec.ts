@@ -545,7 +545,12 @@ describe('재학생 인증 (e2e)', () => {
         expect(res.body.code).toBe('TOKEN_INVALID');
       }
       // 가입용 토큰은 STU-3에서, 학교 메일 토큰은 AUTH-2에서 쓸 수 없다
-      await ctx.api().post('/auth/verify-email').send({ token }).expect(400);
+      const atSignup = await ctx
+        .api()
+        .post('/auth/verify-email')
+        .send({ token, password: PASSWORD })
+        .expect(400);
+      expect(atSignup.body.code).toBe('TOKEN_INVALID');
       await ctx
         .api()
         .post('/auth/signup')

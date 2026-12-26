@@ -5,6 +5,7 @@ import type { Notice, Prisma, ScholarshipRecord } from '@prisma/client';
 import { ApiException } from '../../common/api-exception.js';
 import { isUuid } from '../../common/pagination.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { PublishedNoticesCache } from '../../published/published-notices.cache.js';
 import type {
   CreateNoticeDto,
   ListNoticesQueryDto,
@@ -21,7 +22,10 @@ import { extractPdfText, hasPdfMagic } from './pdf-text.js';
 export class NoticesService {
   private readonly logger = new Logger(NoticesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly published: PublishedNoticesCache,
+  ) {}
 
   // ADN-1. PDF는 텍스트만 뽑아 attachments[].text에 넣고 원본은 저장하지 않는다.
   async create(dto: CreateNoticeDto, files: Express.Multer.File[]): Promise<NoticeDto> {
@@ -48,6 +52,7 @@ export class NoticesService {
         fetchedAt: now,
       },
     });
+    this.published.invalidate();
     return toDto(notice);
   }
 
@@ -98,6 +103,7 @@ export class NoticesService {
       where: { id },
       data: { status: dto.status, statusReason: dto.reason ?? null },
     });
+    this.published.invalidate();
     return toDto(updated);
   }
 

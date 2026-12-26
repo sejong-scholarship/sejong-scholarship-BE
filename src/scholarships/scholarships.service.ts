@@ -1,8 +1,13 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { Notice, Prisma, ScholarshipRecord } from '@prisma/client';
+import type { Notice, ScholarshipRecord } from '@prisma/client';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { isUuid } from '../common/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  PUBLISHED,
+  PublishedNoticesCache,
+  type PublishedRow,
+} from '../published/published-notices.cache.js';
 import { amountSummary, earliestDeadline, isOpen } from './record-summary.js';
 import type {
   ListScholarshipsQueryDto,
@@ -12,42 +17,24 @@ import type {
 } from './scholarships.dto.js';
 
 type Published = Notice & { currentRecord: ScholarshipRecord };
-// 목록에 필요한 컬럼만 (본문·첨부는 상세에서만)
-const LIST_SELECT = {
-  id: true,
-  title: true,
-  organization: true,
-  url: true,
-  postedAt: true,
-  currentRecord: { select: { record: true } },
-} satisfies Prisma.NoticeSelect;
-type ListRow = Prisma.NoticeGetPayload<{ select: typeof LIST_SELECT }>;
 type Item = {
   summary: ScholarshipSummaryDto;
   deadline: Date | null;
   postedAt: Date | null;
 };
 
-// status = published 이고 current_record_id 가 있는 공고만 학생에게 나간다.
-const PUBLISHED = {
-  status: 'published',
-  currentRecordId: { not: null },
-} as const;
-
 @Injectable()
 export class ScholarshipsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly published: PublishedNoticesCache,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  // 마감은 레코드 JSON 안에 있어 DB에서 정렬·필터할 수 없다. 게시 공고 수가 수백 건 수준이라
-  // 전부 읽어 메모리에서 거른다 (규모가 커지면 notices에 deadline 컬럼을 두는 마이그레이션이 필요).
+  // 마감은 레코드 JSON 안에 있어 DB에서 정렬·필터할 수 없다. 게시 공고 전체(캐시)를 메모리에서 거른다
+  // (규모가 더 커지면 notices에 deadline 컬럼을 두는 마이그레이션이 필요).
   async list(query: ListScholarshipsQueryDto): Promise<ScholarshipListDto> {
-    const rows = (await this.prisma.notice.findMany({
-      where: PUBLISHED,
-      select: LIST_SELECT,
-    })) as unknown as ListRow[];
+    const rows = await this.published.get();
     const now = this.clock.now();
 
     const items = rows
@@ -87,7 +74,7 @@ export class ScholarshipsService {
   }
 }
 
-function toItem(row: ListRow | Published): Item {
+function toItem(row: PublishedRow | Published): Item {
   const record = (row.currentRecord as { record: unknown }).record as {
     name?: string;
     organization?: string;

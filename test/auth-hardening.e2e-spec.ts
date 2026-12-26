@@ -68,20 +68,39 @@ describe('Auth 강화 (e2e)', () => {
   });
 
   describe('미인증 계정 선점', () => {
-    it('공격자 선가입 → 피해자 재가입 → 피해자 링크로 인증 → 피해자 비밀번호만 로그인 성공', async () => {
-      const attackerPw = 'attacker-password-1';
-      const victimPw = 'victim-password-123';
-      await ctx.api().post('/auth/signup').send({ email: EMAIL, password: attackerPw }).expect(202);
-      const attackerMail = ctx.mails[0];
+    const attackerPw = 'attacker-password-1';
+    const victimPw = 'victim-password-123';
+    const signup = async (password: string) => {
       ctx.limiter.reset();
-      await ctx.api().post('/auth/signup').send({ email: EMAIL, password: victimPw }).expect(202);
-      const victimMail = ctx.mails[1];
-      // 피해자가 예전(공격자 요청) 메일 링크를 눌러도 공격자 비밀번호가 적용되면 안 된다
-      await ctx.api().post('/auth/verify-email').send({ token: attackerMail.token }).expect(400);
-      await ctx.api().post('/auth/verify-email').send({ token: victimMail.token }).expect(204);
-      ctx.limiter.reset();
-      await ctx.api().post('/auth/login').send({ email: EMAIL, password: attackerPw }).expect(401);
-      await ctx.api().post('/auth/login').send({ email: EMAIL, password: victimPw }).expect(200);
+      await ctx.api().post('/auth/signup').send({ email: EMAIL, password }).expect(202);
+      return ctx.mails[ctx.mails.length - 1].token;
+    };
+    const verify = (token: string, password: string) =>
+      ctx.api().post('/auth/verify-email').send({ token, password });
+    const login = (password: string) =>
+      ctx.api().post('/auth/login').send({ email: EMAIL, password });
+    // 메일함 주인(피해자)은 두 링크를 모두 열 수 있지만 자기 비밀번호만 안다
+    const onlyVictimOpens = async (attackerToken: string, victimToken: string) => {
+      const res = await verify(attackerToken, victimPw).expect(400);
+      expect(res.body.code).toBe('PASSWORD_MISMATCH');
+      await verify(victimToken, victimPw).expect(204);
+      // 남은 링크는 맞는 비밀번호로도 못 쓴다
+      const late = await verify(attackerToken, attackerPw).expect(400);
+      expect(late.body.code).toBe('TOKEN_INVALID');
+      await login(attackerPw).expect(401);
+      await login(victimPw).expect(200);
+    };
+
+    it('공격자가 먼저 가입해도 피해자 링크·비밀번호만 계정을 연다', async () => {
+      const attacker = await signup(attackerPw);
+      const victim = await signup(victimPw);
+      await onlyVictimOpens(attacker, victim);
+    });
+
+    it('공격자가 나중에 가입해도 먼저 가입한 피해자의 링크·비밀번호가 유효하다', async () => {
+      const victim = await signup(victimPw);
+      const attacker = await signup(attackerPw);
+      await onlyVictimOpens(attacker, victim);
     });
 
     it('재발송 링크도 가장 최근 가입 요청의 비밀번호를 쓴다', async () => {
@@ -98,7 +117,11 @@ describe('Auth 강화 (e2e)', () => {
         .expect(202);
       ctx.limiter.reset();
       await ctx.api().post('/auth/resend-verification').send({ email: EMAIL }).expect(202);
-      await ctx.api().post('/auth/verify-email').send({ token: ctx.mails[2].token }).expect(204);
+      await ctx
+        .api()
+        .post('/auth/verify-email')
+        .send({ token: ctx.mails[2].token, password: 'victim-password-123' })
+        .expect(204);
       await ctx
         .api()
         .post('/auth/login')

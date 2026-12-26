@@ -1,4 +1,5 @@
 import { ApiException } from '../common/api-exception.js';
+import { loadDepartments } from '../matching/departments.js';
 import { validateProfile } from './profile-validator.js';
 
 const valid = () => ({
@@ -98,5 +99,37 @@ describe('validateProfile', () => {
     expect(
       codeOf(() => validateProfile({ ...valid(), departments: ['computer_science', 'nope'] })),
     ).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('validateProfile — 저장 상한', () => {
+  const receipts = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      name: `장학금 ${i}`,
+      term: { year: 2026, semester: 1 },
+      nature: 'tuition',
+    }));
+  const terms = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      year: 2000 + Math.floor(i / 2),
+      semester: (i % 2) + 1,
+      status: 'enrolled',
+      regular: true,
+      gpa: 4.0,
+      credits: 18,
+    }));
+  const departments = (n: number) => [...loadDepartments().keys()].slice(0, n);
+
+  it.each([
+    ['receipts', receipts, 30, '수혜 이력은 최대 30개까지 저장할 수 있습니다'],
+    ['terms', terms, 30, '학기 성적은 최대 30개까지 저장할 수 있습니다'],
+    ['departments', departments, 5, '학과는 최대 5개까지 저장할 수 있습니다'],
+  ] as const)('%s 상한까지는 저장, 하나 더면 400', (key, make, max, message) => {
+    const ok = { ...valid(), [key]: make(max) };
+    expect(ok[key]).toHaveLength(max);
+    expect(validateProfile(ok)).toBe(ok);
+    const over = { ...valid(), [key]: make(max + 1) };
+    expect(() => validateProfile(over)).toThrow(message);
+    expect(codeOf(() => validateProfile(over))).toBe('VALIDATION_FAILED');
   });
 });

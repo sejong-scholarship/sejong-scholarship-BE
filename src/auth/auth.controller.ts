@@ -68,14 +68,24 @@ export class AuthController {
 
   @Post('verify-email')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'AUTH-2 메일 인증' })
+  @ApiOperation({
+    summary: 'AUTH-2 메일 인증 (링크의 token + 가입 때 정한 비밀번호)',
+  })
   @ApiNoContentResponse()
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
-    description: 'VALIDATION_FAILED · TOKEN_INVALID (없음·만료·사용됨 구분 안 함)',
+    description:
+      'VALIDATION_FAILED · TOKEN_INVALID (없음·만료·사용됨 구분 안 함) · PASSWORD_MISMATCH (토큰은 소모하지 않음)',
   })
-  async verifyEmail(@Body() dto: VerifyEmailDto): Promise<void> {
-    await this.auth.verifyEmail(dto.token);
+  @ApiTooManyRequestsResponse({
+    type: ErrorResponseDto,
+    description: 'RATE_LIMITED (토큰당 10분 10회, IP당 10분 50회)',
+  })
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.auth.verifyEmail(dto.token, dto.password, clientIp(req));
   }
 
   @Post('resend-verification')
