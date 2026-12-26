@@ -87,18 +87,55 @@ const isNoise = (t: string): boolean =>
 const coreTokens = (name: string): Set<string> =>
   new Set(tokensOf(name).filter((t) => !isNoise(t)));
 
-const bigrams = (s: string): Set<string> => {
-  const out = new Set<string>();
-  for (let i = 0; i + 1 < s.length; i++) out.add(s.slice(i, i + 2));
+// 이웃한 두 글자(UTF-16 단위)를 정수 하나로 묶은 집합
+const bigrams = (s: string): Set<number> => {
+  const out = new Set<number>();
+  for (let i = 0; i + 1 < s.length; i++)
+    out.add((s.charCodeAt(i) << 16) | s.charCodeAt(i + 1));
   return out;
 };
-function jaccard(x: string, y: string): number {
-  const a = bigrams(x);
-  const b = bigrams(y);
-  if (a.size === 0 || b.size === 0) return 0;
+const SIMILAR = 0.6;
+/** 바이그램 Jaccard ≥ SIMILAR. 크기 차이만으로 닿을 수 없으면 세지 않는다. */
+function isSimilar(x: Set<number>, y: Set<number>): boolean {
+  const [small, large] = x.size <= y.size ? [x, y] : [y, x];
+  if (small.size === 0 || small.size / large.size < SIMILAR) return false;
   let inter = 0;
-  for (const g of a) if (b.has(g)) inter++;
-  return inter / (a.size + b.size - inter);
+  for (const g of small) if (large.has(g)) inter++;
+  return inter / (small.size + large.size - inter) >= SIMILAR;
+}
+
+/** 이름 비교에 쓰는 값들 */
+interface NameKey {
+  normalized: string;
+  /** 정렬해 이은 토큰 */
+  tokens: string;
+  core: Set<string>;
+  bigrams: Set<number>;
+}
+
+// 목록 판정은 공고마다 수혜 이력 이름을 다시 비교한다(수혜 30개 × 공고 1,440건). 정규식 정규화가 비용의
+// 대부분이라 이름별 결과를 기억한다. 담긴 글자 수가 상한을 넘으면 비운다 (긴 이름을 저장해도 메모리가 늘지 않게).
+const MAX_CACHED_CHARS = 200_000;
+const nameKeys = new Map<string, NameKey>();
+let cachedChars = 0;
+
+function nameKey(name: string): NameKey {
+  const hit = nameKeys.get(name);
+  if (hit) return hit;
+  const normalized = normalizeName(name);
+  const key: NameKey = {
+    normalized,
+    tokens: tokensOf(name).sort().join('|'),
+    core: coreTokens(name),
+    bigrams: bigrams(normalized),
+  };
+  if (cachedChars + name.length > MAX_CACHED_CHARS) {
+    nameKeys.clear();
+    cachedChars = 0;
+  }
+  nameKeys.set(name, key);
+  cachedChars += name.length;
+  return key;
 }
 
 export type NameMatch = 'exact' | 'partial' | 'none';
@@ -107,16 +144,16 @@ export type NameMatch = 'exact' | 'partial' | 'none';
  * partial: 포함 관계(짧은 쪽이 4자 이상이거나 핵심 토큰이 모두 들어 있음) · 핵심 토큰 집합 동일 · 바이그램 Jaccard ≥ 0.6.
  */
 export function matchName(a: string, b: string): NameMatch {
-  const x = normalizeName(a);
-  const y = normalizeName(b);
+  const ka = nameKey(a);
+  const kb = nameKey(b);
+  const x = ka.normalized;
+  const y = kb.normalized;
   if (x === '' || y === '') return 'none';
   if (x === y) return 'exact';
-  const ta = tokensOf(a).sort().join('|');
-  const tb = tokensOf(b).sort().join('|');
-  if (ta !== '' && ta === tb) return 'exact';
+  if (ka.tokens !== '' && ka.tokens === kb.tokens) return 'exact';
 
-  const ca = coreTokens(a);
-  const cb = coreTokens(b);
+  const ca = ka.core;
+  const cb = kb.core;
   if (ca.size > 0 && ca.size === cb.size && [...ca].every((t) => cb.has(t)))
     return 'partial';
   if (x.includes(y) || y.includes(x)) {
@@ -128,7 +165,7 @@ export function matchName(a: string, b: string): NameMatch {
     )
       return 'partial';
   }
-  if (jaccard(x, y) >= 0.6) return 'partial';
+  if (isSimilar(ka.bigrams, kb.bigrams)) return 'partial';
   return 'none';
 }
 
@@ -426,7 +463,9 @@ function evalSumRule(rule: DuplicateRule, v: Variant, c: Ctx): RuleEffect {
 
 function evalReceivedRule(rule: DuplicateRule, c: Ctx): RuleEffect {
   const base = { rule: 'exclude_if_received', evidence: rule.evidence ?? null };
-  const names = (rule.names ?? []).filter((n) => normalizeName(n) !== '');
+  const names = (rule.names ?? []).filter(
+    (n) => nameKey(n).normalized !== '',
+  );
   if (names.length === 0)
     return {
       ...base,

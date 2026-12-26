@@ -378,3 +378,38 @@ describe('역방향 이름 비교 (I3)', () => {
     expect(rev('국가우수장학금(이공계)', '다른 이름').affectsExisting[0]?.effect).toBe('canceled');
   });
 });
+
+describe('이름 비교 비용', () => {
+  const RECORDS = 1440;
+  const receipts = (nameLength: number): Receipt[] =>
+    Array.from({ length: 30 }, (_, i) =>
+      rc(M, { name: `가나다라 마바사${i} `.repeat(nameLength).slice(0, nameLength) }),
+    );
+
+  it('수혜 30개·긴 이름이어도 공고 1,440건을 오래 붙잡지 않는다', () => {
+    const list = receipts(1000);
+    const started = performance.now();
+    for (let i = 0; i < RECORDS; i++) {
+      judgeDuplicate({
+        track: track([received('국가우수장학금(이공계)', `교내 장학금 ${i}`)]),
+        targetTerm: TERM,
+        receipts: list,
+        tuitionKrw: T,
+        lookup: noLookup,
+      });
+    }
+    // 이름을 매번 정규화하면 3초 넘게 걸린다 (기억하면 0.1초 안팎)
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('기억한 이름이 상한을 넘어 비워져도 결과는 같다', () => {
+    const pair = () => matchName('국가우수장학금(이공계)', '이공계 국가우수장학금');
+    expect(pair()).toBe('exact');
+    for (let i = 0; i < 100; i++) matchName(`이름${i} `.repeat(1000), '다른 장학금');
+    expect(pair()).toBe('exact');
+    // 상한보다 긴 이름 하나도 정상 비교
+    const huge = '가'.repeat(300_000);
+    expect(matchName(huge, huge.slice(1))).toBe('partial');
+    expect(matchName(huge, '나다')).toBe('none');
+  });
+});

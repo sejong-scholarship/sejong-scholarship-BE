@@ -8,6 +8,7 @@ import {
   ADMIN_LOGIN_IP_RULE,
   RateLimiter,
 } from '../../auth/rate-limiter.js';
+import { verifyPassword } from '../../auth/password.js';
 import { ApiException } from '../../common/api-exception.js';
 import { CLOCK, type Clock } from '../../common/clock.js';
 import type { Env } from '../../config/env.validation.js';
@@ -88,12 +89,7 @@ export class AdminAuthService implements OnModuleInit {
     const usernameOk = safeEqual(username, creds.username);
     // 아이디가 틀려도 같은 비용(같은 argon2 파라미터)의 검증을 해서 응답 시간으로 아이디를 알아내지 못하게 한다.
     const hash = usernameOk ? creds.passwordHash : await this.getDummyHash(creds.passwordHash);
-    let passwordOk = false;
-    try {
-      passwordOk = await argon2.verify(hash, password);
-    } catch {
-      passwordOk = false;
-    }
+    const passwordOk = await verifyPassword(hash, password);
     if (!usernameOk || !passwordOk) {
       throw new ApiException(401, 'INVALID_CREDENTIALS', ADMIN_INVALID_CREDENTIALS_MESSAGE);
     }

@@ -25,6 +25,13 @@ type Item = {
 
 @Injectable()
 export class ScholarshipsService {
+  // 목록 요청마다 공고 전체의 마감·금액을 다시 계산하지 않게 캐시된 공고 배열에 딸린 항목을 기억한다.
+  // 공고 캐시가 새 배열을 주면 다시 만들고, 옛 항목은 옛 배열과 함께 사라진다.
+  private readonly itemsOf = new WeakMap<
+    readonly PublishedRow[],
+    readonly Item[]
+  >();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly published: PublishedNoticesCache,
@@ -37,8 +44,12 @@ export class ScholarshipsService {
     const rows = await this.published.get();
     const now = this.clock.now();
 
-    const items = rows
-      .map(toItem)
+    let all = this.itemsOf.get(rows);
+    if (!all) {
+      all = rows.map(toItem);
+      this.itemsOf.set(rows, all);
+    }
+    const items = all
       .filter(({ summary }) => !query.category || summary.category === query.category)
       .filter(({ summary }) => !query.applyRoute || summary.applyRoute === query.applyRoute)
       .filter(({ deadline }) => query.deadline === 'all' || isOpen(deadline, now));
